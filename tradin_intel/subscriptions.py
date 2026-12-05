@@ -39,6 +39,7 @@ def submit_subscription_request(
     anon_key: str,
     payload: dict,
     timeout: float = 12.0,
+    access_token: str | None = None,
 ) -> tuple[bool, str]:
     """Insert a payment request through a Supabase anon key with INSERT-only RLS.
 
@@ -53,7 +54,7 @@ def submit_subscription_request(
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={
             "apikey": anon_key,
-            "Authorization": f"Bearer {anon_key}",
+            "Authorization": f"Bearer {access_token or anon_key}",
             "Content-Type": "application/json",
             "Prefer": "return=minimal",
         },
