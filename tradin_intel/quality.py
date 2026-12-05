@@ -24,7 +24,7 @@ def validate_tick(price: Any, timestamp: Any, now: float | None = None,
 
 
 def get_data_quality_score(snapshot: dict[str, Any], stale_after_seconds: float = 12.0,
-                            minimum_history_seconds: float = 60.0) -> dict[str, Any]:
+                            minimum_history_seconds: float = 60.0, max_spread_bps: float = 20.0) -> dict[str, Any]:
     """Transparent 0-100 diagnostic score; not a probability or a trade signal."""
     try:
         age_ms = float(snapshot.get("quote_age_ms"))
@@ -33,6 +33,7 @@ def get_data_quality_score(snapshot: dict[str, Any], stale_after_seconds: float 
         agreement = float(snapshot.get("agreement_index", 0))
         spread_bps = snapshot.get("spread_bps")
         spread = float(spread_bps) if spread_bps is not None else None
+        spread_limit = float(max_spread_bps)
     except (TypeError, ValueError):
         return {"score": 0.0, "components": {}, "status": "UNAVAILABLE"}
 
@@ -43,11 +44,10 @@ def get_data_quality_score(snapshot: dict[str, Any], stale_after_seconds: float 
     history_score = max(0.0, min(100.0, 100.0 * history / max(1.0, minimum_history_seconds)))
     diversity = 100.0 if groups >= 2 else (50.0 if groups == 1 else 0.0)
     consensus = max(0.0, min(100.0, agreement))
-    if spread is None or not math.isfinite(spread) or spread < 0:
+    if spread is None or not math.isfinite(spread) or spread < 0 or not math.isfinite(spread_limit) or spread_limit <= 0:
         spread_score = 0.0
     else:
-        # 0 bps is ideal; 20 bps or wider receives no spread-quality credit.
-        spread_score = max(0.0, min(100.0, 100.0 * (1.0 - spread / 20.0)))
+        spread_score = max(0.0, min(100.0, 100.0 * (1.0 - spread / spread_limit)))
 
     components = {
         "freshness": round(freshness, 2),
