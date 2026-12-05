@@ -321,7 +321,7 @@ class SignalEngine:
             "sources": source_details,
             "interpretation": "مؤشر اتجاهي؛ لا يمثل احتمال ربح قبل تدريب نموذج معاير واختباره خارج العينة.",
         }
-        quality = get_data_quality_score(result, self.stale_after, self.minimum_history)
+        quality = get_data_quality_score(result, self.stale_after, self.minimum_history, float(cfg.get("max_spread_bps", 20.0)))
         result["data_quality_score"] = quality["score"]
         result["data_quality_status"] = quality["status"]
         result["data_quality_components"] = quality["components"]
