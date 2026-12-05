@@ -6,7 +6,7 @@ import time
 from collections import defaultdict, deque
 
 from .models import Tick
-from .quality import get_data_quality_score
+from .quality import get_data_quality_score, validate_tick
 
 
 def _return_bps(history: deque[Tick], now: float, window_seconds: float) -> float | None:
@@ -137,7 +137,8 @@ class SignalEngine:
         self.last_signal: dict[str, dict] = {}
 
     def ingest(self, tick: Tick) -> dict | None:
-        if tick.symbol not in self.symbols or tick.price is None:
+        valid, _ = validate_tick(tick.price, tick.received_ts)
+        if tick.symbol not in self.symbols or not valid:
             return None
         key = (tick.symbol, tick.source)
         hist = self.histories[key]
