@@ -1,4 +1,4 @@
-# Tradin Market Intel v2.2
+# Tradin Market Intel v2.3
 
 An Arabic-first, multi-source quantitative market intelligence dashboard. It aggregates market feeds, computes momentum and volatility features, monitors provider health, and displays validated machine-learning classifications and risk-aware trade-plan candidates.
 
@@ -22,7 +22,16 @@ STALE_AFTER_SECONDS = "12"
 SIGNAL_MIN_HISTORY_SECONDS = "60"
 ~~~
 
-The cloud profile uses public Binance Spot WebSocket data for BTCUSDT, ETHUSDT, and SOLUSDT only. It is not a Tradin broker feed, does not include MT5 account context, and intentionally cannot qualify a trade plan from a single provider group. WAIT is expected.
+The cloud profile uses public Binance Spot market data for BTCUSDT, ETHUSDT, and SOLUSDT only. It attempts WebSocket and falls back to the public REST endpoint with five-second polling when the WebSocket returns HTTP 451. REST polling is less granular and is not an independent second source. It is not a Tradin broker feed, does not include MT5 account context, and intentionally cannot qualify a trade plan from a single provider group. WAIT is expected.
+
+
+## Interactive 3D UI and subscription requests
+
+Version 2.3 adds an interactive Plotly 3D view that can be rotated and zoomed. Its axes show elapsed time, relative price change, and rolling volatility calculated from observed ticks. It is descriptive visualization, not a predictive model.
+
+The subscription tab accepts requests using the existing BTC and USDT receiving addresses. No default prices are invented: configure each package's `price_usd` and `days` under Streamlit Secrets. Durable request storage requires Supabase and running `SUPABASE_SUBSCRIPTIONS_SETUP.sql`. New requests remain `PENDING_REVIEW` until an administrator checks the actual transaction on the correct chain. The app does not yet provide user authentication, paid-feature entitlements, or automatic subscription activation. See [SUBSCRIPTION_SETUP.md](SUBSCRIPTION_SETUP.md).
+
+These wallet addresses collect payments for Tradin from customers; they are not payment destinations for third-party market-data vendors. Obtain the required external-display or redistribution rights from the market-data vendor and exchanges before showing raw market data to paying subscribers. Personal-use plans do not automatically grant commercial display rights.
 
 ## Local MT5 mode
 
