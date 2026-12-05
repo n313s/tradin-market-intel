@@ -1,0 +1,155 @@
+{
+  "source_priority": [
+    "mt5",
+    "twelvedata",
+    "finnhub",
+    "binance"
+  ],
+  "symbols": [
+    {
+      "canonical": "BTCUSDT",
+      "asset_class": "crypto",
+      "binance": "btcusdt",
+      "twelvedata": "BTC/USD",
+      "mt5": "BTCUSD",
+      "compare_prices": false,
+      "max_spread_bps": 20.0,
+      "min_stop_bps": 10.0
+    },
+    {
+      "canonical": "ETHUSDT",
+      "asset_class": "crypto",
+      "binance": "ethusdt",
+      "twelvedata": "ETH/USD",
+      "mt5": "ETHUSD",
+      "compare_prices": false,
+      "max_spread_bps": 20.0,
+      "min_stop_bps": 10.0
+    },
+    {
+      "canonical": "EURUSD",
+      "asset_class": "forex",
+      "twelvedata": "EUR/USD",
+      "finnhub": "OANDA:EUR_USD",
+      "mt5": "EURUSD",
+      "compare_prices": false,
+      "max_spread_bps": 3.0,
+      "min_stop_bps": 2.0
+    },
+    {
+      "canonical": "GBPUSD",
+      "asset_class": "forex",
+      "twelvedata": "GBP/USD",
+      "finnhub": "OANDA:GBP_USD",
+      "mt5": "GBPUSD",
+      "compare_prices": false,
+      "max_spread_bps": 3.0,
+      "min_stop_bps": 2.0
+    },
+    {
+      "canonical": "XAUUSD",
+      "asset_class": "metal",
+      "twelvedata": "XAU/USD",
+      "finnhub": "OANDA:XAU_USD",
+      "mt5": "XAUUSD",
+      "compare_prices": false,
+      "max_spread_bps": 12.0,
+      "min_stop_bps": 5.0
+    },
+    {
+      "canonical": "AAPL",
+      "asset_class": "equity",
+      "twelvedata": "AAPL",
+      "finnhub": "AAPL",
+      "mt5": "AAPL",
+      "compare_prices": false,
+      "max_spread_bps": 15.0,
+      "min_stop_bps": 8.0
+    },
+    {
+      "canonical": "USDJPY",
+      "asset_class": "forex",
+      "twelvedata": "USD/JPY",
+      "finnhub": "OANDA:USD_JPY",
+      "mt5": "USDJPY",
+      "compare_prices": false,
+      "max_spread_bps": 3.0,
+      "min_stop_bps": 2.0
+    },
+    {
+      "canonical": "XAGUSD",
+      "asset_class": "metal",
+      "twelvedata": "XAG/USD",
+      "mt5": "XAGUSD",
+      "compare_prices": false,
+      "max_spread_bps": 12.0,
+      "min_stop_bps": 5.0
+    },
+    {
+      "canonical": "NVDA",
+      "asset_class": "equity",
+      "twelvedata": "NVDA",
+      "finnhub": "NVDA",
+      "mt5": "NVDA",
+      "compare_prices": false,
+      "max_spread_bps": 15.0,
+      "min_stop_bps": 8.0
+    },
+    {
+      "canonical": "MSFT",
+      "asset_class": "equity",
+      "twelvedata": "MSFT",
+      "finnhub": "MSFT",
+      "mt5": "MSFT",
+      "compare_prices": false,
+      "max_spread_bps": 15.0,
+      "min_stop_bps": 8.0
+    },
+    {
+      "canonical": "US500",
+      "asset_class": "index_cfd",
+      "mt5": "US500",
+      "compare_prices": false,
+      "max_spread_bps": 15.0,
+      "min_stop_bps": 8.0
+    },
+    {
+      "canonical": "NAS100",
+      "asset_class": "index_cfd",
+      "mt5": "NAS100",
+      "compare_prices": false,
+      "max_spread_bps": 15.0,
+      "min_stop_bps": 8.0
+    },
+    {
+      "canonical": "GER40",
+      "asset_class": "index_cfd",
+      "mt5": "GER40",
+      "compare_prices": false,
+      "max_spread_bps": 15.0,
+      "min_stop_bps": 8.0
+    },
+    {
+      "canonical": "SOLUSDT",
+      "asset_class": "crypto",
+      "binance": "solusdt",
+      "twelvedata": "SOL/USD",
+      "mt5": "SOLUSD",
+      "compare_prices": false,
+      "max_spread_bps": 20.0,
+      "min_stop_bps": 10.0
+    }
+  ],
+  "source_weights": {
+    "mt5": 1.25,
+    "twelvedata": 1.0,
+    "finnhub": 0.9,
+    "binance": 1.0
+  },
+  "source_groups": {
+    "mt5": "broker_quote",
+    "twelvedata": "provider_twelvedata",
+    "finnhub": "provider_finnhub",
+    "binance": "exchange_binance"
+  }
+}

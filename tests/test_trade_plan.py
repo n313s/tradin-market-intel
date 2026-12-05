@@ -1,0 +1,89 @@
+import sys
+import types
+import unittest
+import time
+
+from tradin_intel.trade_plan import build_trade_plan, is_trade_plan_fresh
+
+
+class TradePlanTests(unittest.TestCase):
+    def setUp(self):
+        self.snapshot = {
+            "symbol": "EURUSD", "reference_source": "mt5", "warmed_up": True,
+            "active_sources": 3, "active_groups": 3, "directional_groups": 3,
+            "agreement_index": 85, "updated_ts": time.time(),
+            "quote_age_ms": 80, "bid": 1.1000, "ask": 1.1002,
+            "directional_score": 55, "volatility_60s_bps": 0.5,
+        }
+        self.predictions = {60: {
+            "model_status": "APPROVED", "buy_probability": 0.82,
+            "sell_probability": 0.08, "hold_probability": 0.10,
+            "holdout_brier": 0.14,
+        }}
+        self.context = {
+            "account": {"equity": 10000, "free_margin": 5000, "currency": "USD"},
+            "symbols": {"EURUSD": {
+                "broker_symbol": "EURUSD", "digits": 5, "point": 0.00001,
+                "volume_min": 0.01, "volume_max": 100, "volume_step": 0.01,
+                "trade_stops_level": 0,
+            }},
+        }
+        fake = types.SimpleNamespace(
+            ORDER_TYPE_BUY=0, ORDER_TYPE_SELL=1,
+            order_calc_profit=lambda action, symbol, volume, entry, close: (close-entry)*100000*volume,
+            order_calc_margin=lambda action, symbol, volume, price: volume*100,
+            last_error=lambda: (0, "ok"),
+        )
+        self.previous = sys.modules.get("MetaTrader5")
+        sys.modules["MetaTrader5"] = fake
+
+    def tearDown(self):
+        if self.previous is None:
+            sys.modules.pop("MetaTrader5", None)
+        else:
+            sys.modules["MetaTrader5"] = self.previous
+
+    def test_valid_model_and_mt5_context_produce_risk_sized_candidate(self):
+        plan = build_trade_plan(self.snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0},
+                                risk_fraction=0.0025)
+        self.assertEqual(plan["status"], "CANDIDATE")
+        self.assertEqual(plan["action"], "BUY")
+        self.assertGreater(plan["lot"], 0)
+        self.assertLessEqual(plan["risk_cash"], 25.0 * 1.005)
+        self.assertTrue(plan["manual_confirmation_required"])
+
+    def test_unvalidated_model_fails_closed(self):
+        bad = {60: {**self.predictions[60], "model_status": "REJECTED"}}
+        plan = build_trade_plan(self.snapshot, bad, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIsNone(plan["lot"])
+
+    def test_missing_mt5_reference_fails_closed(self):
+        snapshot = {**self.snapshot, "reference_source": "finnhub"}
+        plan = build_trade_plan(snapshot, self.predictions, self.context,
+                                {"asset_class": "forex"})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("NO_BROKER_QUOTE", plan["reason"])
+
+    def test_plan_has_expiry_and_is_rejected_when_stale(self):
+        now = time.time()
+        snapshot = {**self.snapshot, "updated_ts": now}
+        plan = build_trade_plan(snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "CANDIDATE")
+        self.assertEqual(plan["expires_at"], plan["generated_ts"] + 3.0)
+        self.assertTrue(is_trade_plan_fresh(plan, snapshot["updated_ts"], now=now + 1.0))
+        self.assertFalse(is_trade_plan_fresh(plan, snapshot["updated_ts"], now=now + 4.0))
+
+    def test_one_directional_source_fails_closed(self):
+        snapshot = {**self.snapshot, "directional_groups": 1}
+        plan = build_trade_plan(snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("INSUFFICIENT_DIRECTIONAL_CONFIRMATION", plan["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()

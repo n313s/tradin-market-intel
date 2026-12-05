@@ -1,0 +1,10 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.data/
+data/
+*.db
+.streamlit/
+
+trained_models/
