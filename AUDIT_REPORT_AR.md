@@ -2,7 +2,7 @@
 
 تاريخ التقرير: 2026-12-05  
 الفرع: main  
-آخر commit تم اختباره: 91d9e11627cdde0fad6e7b4baab8569945a154db
+آخر commit تم اختباره: 29e2f2b021834c64fbc630c61db7b877ea9665a1
 
 ## ما تم تطويره
 - هوية Tradin | المالية / Tradin Finance، ألوان كحلي وذهبي، خطوط عربية وأرقام لاتينية، RTL، واستجابة CSS للشاشات مع احترام تقليل الحركة.
@@ -14,10 +14,10 @@
 - صفحات الموقع والوثائق القانونية في مجلد site، مع إعداد النشر على GitHub Pages.
 
 ## نتائج الاختبار
-- GitHub Actions على Python 3.11: **57 passed in 2.51s**.
+- GitHub Actions على Python 3.11: **57 passed in 3.47s**.
 - compileall: passed.
 - Streamlit smoke test: passed؛ نقطة الصحة المحلية استجابت.
-- سجل التشغيل: https://github.com/n313s/tradin-market-intel/actions/runs/47576763244
+- سجل التشغيل: https://github.com/n313s/tradin-market-intel/actions/runs/47576873538
 
 نجاح CI لا يثبت اكتمال نشر Community Cloud ولا الاتصال الحي بالمصادر أو صحة الأداء المالي.
 
