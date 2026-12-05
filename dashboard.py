@@ -329,72 +329,60 @@ with detail:
 
 with market3d:
     st.markdown('<div class="section">المشهد الكمي ثلاثي الأبعاد</div>', unsafe_allow_html=True)
-    st.caption("اسحب لتدوير المشهد، واستخدم عجلة الفأرة للتقريب. المحاور تمثل الزمن المنقضي، تغير السعر النسبي بالنقاط الأساسية، والتقلب المحسوب من العينات المرصودة.")
+    st.caption("المحاور: X الزمن، Y تغير السعر النسبي، Z التقلب. اللون يعكس الزخم المرصود، وليس التنبؤ.")
     if signals:
-        symbol_3d = st.selectbox(
-            "الأداة في المشهد ثلاثي الأبعاد",
-            sorted(str(row.get("symbol")) for row in signals),
-            key="market-3d-symbol",
-        )
+        symbol_3d = st.selectbox("الأداة في المشهد", sorted(str(row.get("symbol")) for row in signals), key="market-3d-symbol")
+        mode = st.radio("طريقة العرض", ["ثلاثي الأبعاد", "ثنائي الأبعاد خفيف"], horizontal=True, key="market-chart-mode")
+        if "tradin_camera_alt" not in st.session_state:
+            st.session_state["tradin_camera_alt"] = False
+        rotate_col, reset_col = st.columns(2)
+        if rotate_col.button("تغيير زاوية العرض", use_container_width=True):
+            st.session_state["tradin_camera_alt"] = not st.session_state["tradin_camera_alt"]
+        if reset_col.button("إعادة ضبط العرض", use_container_width=True):
+            st.session_state["tradin_camera_alt"] = False
         frame_3d = build_3d_market_frame(ticks, symbol_3d, limit=180)
         if not frame_3d.empty:
-            color_values = frame_3d["momentum_bps"].tolist()
-            custom_values = frame_3d[["price", "momentum_bps", "rolling_volatility_bps"]].to_numpy()
-            figure = go.Figure(
-                data=[
-                    go.Scatter3d(
-                        x=frame_3d["elapsed_seconds"],
-                        y=frame_3d["relative_price_bps"],
-                        z=frame_3d["rolling_volatility_bps"],
-                        mode="lines+markers",
-                        line={"width": 6, "color": color_values, "colorscale": "Turbo", "showscale": False},
-                        marker={
-                            "size": 4, "color": color_values, "colorscale": "Turbo",
-                            "showscale": True,
-                            "colorbar": {"title": "الزخم<br>bps", "thickness": 12},
-                            "opacity": 0.92,
-                        },
-                        customdata=custom_values,
-                        hovertemplate=(
-                            "الزمن: %{x:.0f} ثانية<br>"
-                            "التغير النسبي: %{y:.2f} bps<br>"
-                            "التقلب المتحرك: %{z:.3f} bps<br>"
-                            "السعر: %{customdata[0]:,.6f}<br>"
-                            "الزخم: %{customdata[1]:.3f} bps<br>"
-                            "التقلب: %{customdata[2]:.3f} bps<extra></extra>"
-                        ),
-                        name=symbol_3d,
-                    )
-                ]
-            )
-            figure.update_layout(
-                template="plotly_dark", height=610,
-                margin={"l": 0, "r": 0, "t": 24, "b": 0},
-                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(8,18,32,0.5)",
-                scene={
-                    "xaxis": {"title": "الزمن · ثانية", "backgroundcolor": "rgba(10,25,42,.25)", "gridcolor": "rgba(148,163,184,.18)"},
-                    "yaxis": {"title": "تغير السعر · bps", "backgroundcolor": "rgba(10,25,42,.25)", "gridcolor": "rgba(148,163,184,.18)"},
-                    "zaxis": {"title": "التقلب المتحرك · bps", "backgroundcolor": "rgba(10,25,42,.25)", "gridcolor": "rgba(148,163,184,.18)"},
-                    "camera": {"eye": {"x": 1.65, "y": 1.55, "z": 1.15}},
-                    "aspectmode": "cube",
-                },
-                showlegend=False,
-            )
-            st.plotly_chart(
-                figure, use_container_width=True, theme=None,
-                config={"displaylogo": False, "scrollZoom": True, "responsive": True},
-            )
+            colors = frame_3d["momentum_bps"].tolist()
+            custom = frame_3d[["price", "momentum_bps", "rolling_volatility_bps"]].to_numpy()
+            if mode == "ثنائي الأبعاد خفيف":
+                figure = go.Figure(data=[go.Scatter(
+                    x=frame_3d["elapsed_seconds"], y=frame_3d["relative_price_bps"],
+                    mode="lines+markers", marker={"size":7,"color":colors,"colorscale":"RdYlGn","showscale":True},
+                    line={"width":2}, customdata=custom,
+                    hovertemplate="الزمن: %{x:.0f} ثانية<br>التغير النسبي: %{y:.2f} bps<br>السعر: %{customdata[0]:,.6f}<extra></extra>",
+                    name=symbol_3d,
+                )])
+                figure.update_layout(template="plotly_dark",height=430,margin={"l":0,"r":0,"t":20,"b":0},
+                    paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(11,18,32,.6)",
+                    xaxis_title="الزمن · ثانية",yaxis_title="تغير السعر النسبي · bps")
+            else:
+                eye = {"x":1.65,"y":1.55,"z":1.15}
+                if st.session_state["tradin_camera_alt"]:
+                    eye = {"x":1.15,"y":1.9,"z":1.35}
+                figure = go.Figure(data=[go.Scatter3d(
+                    x=frame_3d["elapsed_seconds"],y=frame_3d["relative_price_bps"],z=frame_3d["rolling_volatility_bps"],
+                    mode="lines+markers",line={"width":5,"color":colors,"colorscale":"RdYlGn","showscale":False},
+                    marker={"size":4,"color":colors,"colorscale":"RdYlGn","showscale":True,"colorbar":{"title":"الزخم · bps","thickness":12}},
+                    customdata=custom,hovertemplate="الزمن: %{x:.0f} ثانية<br>التغير النسبي: %{y:.2f} bps<br>التقلب: %{z:.3f} bps<br>السعر: %{customdata[0]:,.6f}<extra></extra>",
+                    name=symbol_3d,
+                )])
+                figure.update_layout(template="plotly_dark",height=570,margin={"l":0,"r":0,"t":20,"b":0},
+                    paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(11,18,32,.5)",
+                    scene={"xaxis":{"title":"الزمن · ثانية"},"yaxis":{"title":"تغير السعر النسبي · bps"},
+                           "zaxis":{"title":"التقلب المتحرك · bps"},"camera":{"eye":eye},"aspectmode":"cube"},showlegend=False)
+            st.plotly_chart(figure,use_container_width=True,theme=None,
+                config={"displaylogo":False,"scrollZoom":True,"responsive":True,
+                        "modeBarButtonsToAdd":["resetCameraDefault"] if mode != "ثنائي الأبعاد خفيف" else []})
             last = frame_3d.iloc[-1]
-            a, b, c = st.columns(3)
-            a.metric("آخر سعر مرصود", fmt(last["price"], 6))
-            b.metric("التغير النسبي المرصود", fmt(last["relative_price_bps"], 2, " bps"))
-            c.metric("التقلب المتحرك المرصود", fmt(last["rolling_volatility_bps"], 3, " bps"))
-            st.caption("هذه هندسة وصفية لآخر 180 عينة مستلمة كحد أقصى؛ ليست سطح توقعات أو احتمال ربح. لا تُستكمل الفجوات السعرية اصطناعياً.")
+            a,b,c = st.columns(3)
+            a.metric("آخر سعر مرصود",fmt(last["price"],6))
+            b.metric("التغير النسبي المرصود",fmt(last["relative_price_bps"],2," bps"))
+            c.metric("التقلب المتحرك المرصود",fmt(last["rolling_volatility_bps"],3," bps"))
+            st.caption("رؤية وصفية لآخر 180 عينة كحد أقصى. لا تُستكمل الفجوات اصطناعياً. اختر العرض الثنائي للأجهزة الأبطأ أو عند تفضيل تقليل الحركة.")
         else:
-            st.info("لا توجد عينات كافية لبناء مسار ثلاثي الأبعاد. يلزم وصول 3 أسعار صحيحة على الأقل للأداة المختارة.")
+            st.info("لا توجد عينات كافية لبناء الرسم. يلزم وصول 3 أسعار صحيحة على الأقل.")
     else:
-        st.info("تظهر بيانات المشهد عند وصول أول أسعار حية.")
-
+        st.info("تظهر بيانات الرسم عند وصول أسعار حقيقية من مصدر موصل.")
 with sources:
     st.markdown('<div class="section">صحة اتصالات مزودي البيانات</div>', unsafe_allow_html=True)
     if health:
