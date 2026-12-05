@@ -14,6 +14,7 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from tradin_intel.config import ROOT, env_settings
+from tradin_intel.donations import DONATION_WALLETS
 from tradin_intel.trade_plan import is_trade_plan_fresh
 
 LOG = logging.getLogger("tradin-dashboard")
@@ -26,8 +27,6 @@ def apply_secrets() -> None:
         "DATABASE_PATH", "STALE_AFTER_SECONDS", "SIGNAL_MIN_HISTORY_SECONDS",
         "TWELVE_DATA_API_KEY", "FINNHUB_API_KEY", "TWELVE_DATA_MAX_SYMBOLS",
         "MT5_PATH", "MT5_POLL_INTERVAL_SECONDS", "RISK_FRACTION", "COST_RESERVE_FRACTION",
-        "DONATION_1_ASSET", "DONATION_1_NETWORK", "DONATION_1_ADDRESS",
-        "DONATION_2_ASSET", "DONATION_2_NETWORK", "DONATION_2_ADDRESS",
     )
     try:
         for name in names:
@@ -318,35 +317,33 @@ with about:
     st.write("لا يرسل المشروع أوامر تداول. نجاح الاختبارات لا يثبت دقة التنبؤ المستقبلية ولا ربحية أي استراتيجية.")
     st.write("تخزين Community Cloud المحلي مؤقت، والتطبيق المجاني يدخل السكون بعد 12 ساعة من غياب الزيارات.")
     st.markdown("#### الملكية الفكرية")
-    st.write("حقوق النشر محفوظة © 2026 لمحمد مهدي «السوري». الاطلاع العام على المستودع لا يمنح ترخيصاً ضمنياً بالتعديل أو إعادة النشر أو الاستغلال التجاري.")
+    st.write("حقوق النشر محفوظة © 2026–2027 لمحمد مهدي «السوري». الاطلاع العام على المستودع لا يمنح ترخيصاً ضمنياً بالتعديل أو إعادة النشر أو الاستغلال التجاري.")
     st.write("تخضع التعديلات وإنشاء الأعمال المشتقة وإعادة التوزيع والمقاطع التجارية لموافقة خطية مسبقة من صاحب الحقوق، مع حفظ النسبة والحقوق عند منح الإذن.")
 
 st.divider()
 st.markdown("## ادعم استمرار Tradin Market Intel")
-st.write("مساهمتك اختيارية وتساعد في دعم الصيانة والتطوير والبنية التشغيلية. التبرع ليس استثماراً ولا يمنح أي عائد أو منفعة مالية.")
-wallets = [
-    ("المحفظة الرقمية الأولى", "DONATION_1"),
-    ("المحفظة الرقمية الثانية", "DONATION_2"),
-]
-wallet_columns = st.columns(2, gap="large")
-for column, (title, prefix) in zip(wallet_columns, wallets):
-    with column:
-        with st.container(border=True):
-            st.markdown(f"### {title}")
-            asset = os.getenv(f"{prefix}_ASSET", "").strip()
-            network = os.getenv(f"{prefix}_NETWORK", "").strip()
-            address = os.getenv(f"{prefix}_ADDRESS", "").strip()
-            if asset and network and address:
-                st.caption(f"الأصل الرقمي: {asset} · الشبكة: {network}")
-                st.code(address, language=None)
-            else:
-                st.info("العنوان الرسمي قيد الإضافة. لا ترسل أي أصول إلى هذا القسم حالياً.")
-                st.caption("سيظهر الأصل والشبكة والعنوان بعد اعتماد البيانات والتحقق منها.")
-st.caption("تحقق دائماً من تطابق الأصل والشبكة مع محفظتك قبل الإرسال. التحويلات الرقمية نهائية عادةً، ولا يمكن ضمان استرداد التحويل المرسل إلى شبكة أو عنوان خاطئ.")
+st.write("ساهم اختيارياً في دعم صيانة المشروع وتطويره. التبرع ليس استثماراً أو شراءً ولا يمنح أي عائد أو منفعة مالية.")
+st.caption("العناوين أدناه عامة ومقصود نشرها لاستقبال التبرعات. لا توجد مفاتيح خاصة أو عبارات استرداد داخل المستودع.")
+
+for offset in range(0, len(DONATION_WALLETS), 2):
+    columns = st.columns(2, gap="large")
+    for column, wallet in zip(columns, DONATION_WALLETS[offset:offset + 2]):
+        with column:
+            with st.container(border=True):
+                st.markdown(f"#### {wallet['title']}")
+                st.caption(f"الأصل: {wallet['asset']}  ·  الشبكة: {wallet['network']}")
+                st.code(wallet["address"], language=None)
+                st.caption(wallet["notice"])
+                if wallet["reference_url"]:
+                    st.markdown(f"[{wallet['reference_label']}]({wallet['reference_url']})")
+
+st.info("عنوانا Ethereum وBNB Smart Chain متطابقان عمداً؛ فكلاهما يستخدم صيغة عنوان EVM. لكن الشبكتين منفصلتان، والأرصدة وعقود USDT ليست مشتركة بينهما.")
+st.warning("قبل التحويل، اختر الشبكة والرمز نفسيهما تماماً، وطابق عقد USDT المرجعي الظاهر في بطاقة الشبكة. على Solana تأكد من توفر حساب USDT المرتبط (ATA) أو أن أداة الإرسال تنشئه. ابدأ بتحويل اختباري صغير.")
+st.caption("لا ترسل BTC إلى شبكات EVM، ولا USDT ERC-20 إلى BNB Smart Chain أو Solana، ولا ترسل SOL بدلاً من USDT. التحويلات الخاطئة قد تكون غير قابلة للاسترداد.")
 
 st.divider()
 st.markdown("## حقوق النشر والاستخدام والتعديل")
-st.write("© 2026 محمد مهدي «السوري» — جميع الحقوق محفوظة.")
+st.write("© 2026–2027 محمد مهدي «السوري» — جميع الحقوق محفوظة.")
 st.write("يجوز الاطلاع على المشروع واستخدام واجهته العامة. لا يُمنح بموجب هذا الإتاحة ترخيص لنسخ الشيفرة أو تعديلها أو إنشاء نسخ مشتقة أو إعادة توزيعها أو بيعها أو تقديمها كخدمة تجارية.")
 st.write("أي تعديل أو إعادة نشر أو استخدام تجاري يتطلب موافقة خطية مسبقة. عند منح الإذن، يجب إبقاء إشعار حقوق النشر ونسبة التصميم والتطوير لصاحب الحقوق.")
 st.caption("Tradin Market Intel · واجهة تحليل ومراقبة فقط · لا تنفيذ صفقات آلياً ولا ضمان للربح.")
