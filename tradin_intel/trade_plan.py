@@ -171,20 +171,33 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     spec = broker_context["symbols"][snapshot["symbol"]]
     if account.get("trade_allowed") is not True:
         return _wait("BROKER_ACCOUNT_TRADING_DISABLED.", diagnostics)
-    equity = float(account.get("equity", 0) or 0)
-    free_margin = float(account.get("free_margin", 0) or 0)
-    if equity <= 0 or free_margin <= 0:
+    try:
+        equity = float(account.get("equity", 0) or 0)
+        free_margin = float(account.get("free_margin", 0) or 0)
+    except (TypeError, ValueError):
+        return _wait("INVALID_ACCOUNT_EQUITY_OR_FREE_MARGIN.", diagnostics)
+    if (not math.isfinite(equity) or not math.isfinite(free_margin)
+            or equity <= 0 or free_margin <= 0):
         return _wait("INVALID_ACCOUNT_EQUITY_OR_FREE_MARGIN.", diagnostics)
 
-    volatility = snapshot.get("volatility_60s_bps")
-    if volatility is None or not math.isfinite(float(volatility)) or float(volatility) <= 0:
+    try:
+        volatility = float(snapshot.get("volatility_60s_bps"))
+    except (TypeError, ValueError):
+        return _wait("VOLATILITY_ESTIMATE_UNAVAILABLE.", diagnostics)
+    if not math.isfinite(volatility) or volatility <= 0:
         return _wait("VOLATILITY_ESTIMATE_UNAVAILABLE.", diagnostics)
     # Short-horizon stop distance based on measured one-second return volatility;
     # capped to avoid oversized stops during feed glitches or extreme spikes.
-    min_stop_bps = float(symbol_cfg.get("min_stop_bps", 2.0 if symbol_cfg.get("asset_class") == "forex" else 8.0))
-    stop_bps = max(min_stop_bps, 2.0 * float(volatility) * math.sqrt(horizon), 2.2 * spread_bps)
-    max_stop_bps = float(symbol_cfg.get("max_stop_bps", 250.0 if symbol_cfg.get("asset_class") == "crypto" else 120.0))
-    if stop_bps > max_stop_bps:
+    try:
+        min_stop_bps = float(symbol_cfg.get("min_stop_bps", 2.0 if symbol_cfg.get("asset_class") == "forex" else 8.0))
+        max_stop_bps = float(symbol_cfg.get("max_stop_bps", 250.0 if symbol_cfg.get("asset_class") == "crypto" else 120.0))
+    except (TypeError, ValueError):
+        return _wait("INVALID_STOP_CONFIGURATION.", diagnostics)
+    if (not math.isfinite(min_stop_bps) or not math.isfinite(max_stop_bps)
+            or min_stop_bps <= 0 or max_stop_bps < min_stop_bps):
+        return _wait("INVALID_STOP_CONFIGURATION.", diagnostics)
+    stop_bps = max(min_stop_bps, 2.0 * volatility * math.sqrt(horizon), 2.2 * spread_bps)
+    if not math.isfinite(stop_bps) or stop_bps > max_stop_bps:
         return _wait("VOLATILITY_TOO_HIGH_FOR_CONFIGURED_STOP_LIMIT.", diagnostics)
 
     try:
@@ -201,12 +214,17 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     symbol_name = str(spec.get("broker_symbol", "")).strip()
     if not symbol_name:
         return _wait("BROKER_SYMBOL_NAME_UNAVAILABLE.", diagnostics)
-    digits = int(spec.get("digits", 5))
-    point = float(spec.get("point", 0) or 0)
-    if point <= 0 or not math.isfinite(point):
+    try:
+        digits = int(spec.get("digits", 5))
+        point = float(spec.get("point", 0) or 0)
+        stops_level = int(spec.get("trade_stops_level", 0) or 0)
+        tick_size = float(spec.get("trade_tick_size", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return _wait("BROKER_SYMBOL_SPEC_INVALID.", diagnostics)
+    if not 0 <= digits <= 10 or not math.isfinite(point) or point <= 0:
         return _wait("BROKER_SYMBOL_POINT_INVALID.", diagnostics)
-    stops_level = int(spec.get("trade_stops_level", 0) or 0)
-    tick_size = float(spec.get("trade_tick_size", 0.0) or 0.0)
+    if stops_level < 0 or not math.isfinite(tick_size) or tick_size < 0:
+        return _wait("BROKER_SYMBOL_TICK_SPEC_INVALID.", diagnostics)
     entry = _tick_round(float(ask if direction == "BUY" else bid), tick_size, digits, "nearest")
     distance = max(entry * stop_bps / 10_000.0,
                    point * max(stops_level * 1.5, 2.0))
@@ -242,13 +260,19 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
         one_lot_loss = mt5.order_calc_profit(order_type, symbol_name, 1.0, entry, stop)
         if one_lot_loss is None or not math.isfinite(float(one_lot_loss)) or float(one_lot_loss) >= 0:
             return _wait(f"MT5_ORDER_CALC_PROFIT_FAILED: {mt5.last_error()}", diagnostics)
-        risk_cash_limit = equity * float(risk_fraction)
-        reserve_fraction = min(0.50, max(0.0, float(cost_reserve_fraction)))
+        risk_cash_limit = equity * risk_fraction
+        reserve_fraction = float(cost_reserve_fraction)
+        if not math.isfinite(reserve_fraction) or not 0.0 <= reserve_fraction <= 0.50:
+            return _wait("INVALID_COST_RESERVE_CONFIGURATION.", diagnostics)
         risk_for_stop = risk_cash_limit * (1.0 - reserve_fraction)
         raw_volume = risk_for_stop / abs(float(one_lot_loss))
         vol_min = float(spec.get("volume_min", 0.01))
         vol_max = float(spec.get("volume_max", 100.0))
         vol_step = float(spec.get("volume_step", 0.01))
+        if (not all(math.isfinite(v) for v in (risk_cash_limit, raw_volume, vol_min, vol_max, vol_step))
+                or risk_cash_limit <= 0 or raw_volume <= 0
+                or vol_min <= 0 or vol_max < vol_min or vol_step <= 0):
+            return _wait("BROKER_VOLUME_SPEC_OR_RISK_CALCULATION_INVALID.", diagnostics)
         volume = min(vol_max, _volume_floor(raw_volume, vol_step))
         volume = round(volume, 8)
         if volume < vol_min:
@@ -257,7 +281,8 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
                           "one_lot_stop_loss": round(abs(float(one_lot_loss)), 2),
                           "minimum_volume": vol_min})
         actual_loss = mt5.order_calc_profit(order_type, symbol_name, volume, entry, stop)
-        if actual_loss is None or abs(float(actual_loss)) > risk_cash_limit * 1.005:
+        if (actual_loss is None or not math.isfinite(float(actual_loss))
+                or float(actual_loss) >= 0 or abs(float(actual_loss)) > risk_cash_limit * 1.005):
             return _wait("RISK_BUDGET_VALIDATION_FAILED.", diagnostics)
         margin = mt5.order_calc_margin(order_type, symbol_name, volume, entry)
         if margin is None or not math.isfinite(float(margin)) or float(margin) <= 0:
