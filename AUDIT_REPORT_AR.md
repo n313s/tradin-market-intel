@@ -2,7 +2,7 @@
 
 تاريخ التقرير: 2026-12-05  
 الفرع: main  
-آخر commit تم اختباره: 1d7c08bcf6d0edd3e0822348d0008751fd30865e
+آخر commit تم اختباره: 91d9e11627cdde0fad6e7b4baab8569945a154db
 
 ## ما تم تطويره
 - هوية Tradin | المالية / Tradin Finance، ألوان كحلي وذهبي، خطوط عربية وأرقام لاتينية، RTL، واستجابة CSS للشاشات مع احترام تقليل الحركة.
@@ -14,10 +14,10 @@
 - صفحات الموقع والوثائق القانونية في مجلد site، مع إعداد النشر على GitHub Pages.
 
 ## نتائج الاختبار
-- GitHub Actions على Python 3.11: **56 passed in 2.01s**.
+- GitHub Actions على Python 3.11: **57 passed in 2.51s**.
 - compileall: passed.
 - Streamlit smoke test: passed؛ نقطة الصحة المحلية استجابت.
-- سجل التشغيل: https://github.com/n313s/tradin-market-intel/actions/runs/47574371696
+- سجل التشغيل: https://github.com/n313s/tradin-market-intel/actions/runs/47576763244
 
 نجاح CI لا يثبت اكتمال نشر Community Cloud ولا الاتصال الحي بالمصادر أو صحة الأداء المالي.
 
@@ -31,7 +31,7 @@
 
 ## حالة النطاقات
 - 7arb.vip: فحص المتصفح أظهر HTTPS/DNS مع أخطاء Upstream Error وERR_EMPTY_RESPONSE؛ لا تظهر هوية الموقع أو الصفحات القانونية.
-- GitHub Pages: تم تفعيل Pages وحفظ النطاق 7arb.vip. ملفات الهبوط والصفحات القانونية موجودة في docs/ وsite/؛ لا يزال توجيه DNS والتحقق النهائي من HTTPS مطلوبين، ومجلد النشر بحاجة إلى تأكيد نهائي.
+- GitHub Pages: تم تفعيل Pages على الفرع main ومجلد /docs وحفظ النطاق 7arb.vip. نُشرت عملية بناء Pages بنجاح، لكن DNS check ما زال فاشلاً؛ سجلات A المطلوبة لم تُضف بعد، ولذلك لا يعمل HTTPS على النطاق حتى الآن.
 - app.7arb.vip: Community Cloud يسمح بنطاق فرعي تحت streamlit.app فقط؛ يلزم مضيف يدعم custom domains.
 - status.7arb.vip: لا توجد خدمة حالة مستقلة حتى الآن.
 
