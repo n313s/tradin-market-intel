@@ -1,18 +1,18 @@
-Tradin Market Intel v2.2 — Test Summary
+Tradin Market Intel v2.2 — CI Test Summary
 Date: 2026-12-05
 
-Local validation after core hardening:
-- pytest: 27 passed
+GitHub Actions, Python 3.11:
+- pytest: 30 passed
 - compileall: passed
-- Added fail-closed tests for disabled broker trading permission, stale account context,
-  failed or missing MT5 position/order queries, invalid model probabilities, and
-  contiguous versus sparse one-second volatility sampling.
+- Streamlit dashboard smoke test: passed (local health endpoint responded)
 
-CI:
-- GitHub Actions Python 3.11 test and compile job passed for the source hardening commit.
-- Dashboard smoke test is being added to the CI workflow.
+Tests include disabled broker trading permission, stale broker context, failed or
+missing MT5 exposure queries, invalid model probabilities, invalid equity and
+volume-step data, NaN cost reserve, and contiguous versus sparse one-second
+volatility sampling.
 
 Not tested:
-- Live Tradin or MetaTrader 5 terminal/account connection.
+- Live Tradin or MetaTrader 5 account/terminal.
+- Live Binance connectivity from Streamlit Community Cloud.
 - Real order execution (not implemented; no order_send call).
-- Live profitability, future predictive accuracy, commissions, slippage, or a 24/7 host.
+- Live profitability, future predictive accuracy, slippage, commissions, or 24/7 hosting.

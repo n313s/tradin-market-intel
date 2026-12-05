@@ -116,6 +116,7 @@ st.markdown(
     <style>
       @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
       html, body, [class*="css"], .stApp {font-family:'IBM Plex Sans Arabic',sans-serif;}
+      .stApp, section[data-testid="stSidebar"], .block-container {direction:rtl;text-align:right;}
       .stApp {background:radial-gradient(circle at 85% 0%,rgba(27,91,124,.18),transparent 31%),#0b1220;}
       section[data-testid="stSidebar"] {background:#0e1929;border-left:1px solid rgba(148,163,184,.16);}
       .block-container {max-width:1500px;padding-top:1.25rem;}
