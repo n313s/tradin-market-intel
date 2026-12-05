@@ -2,9 +2,9 @@
 .env
 __pycache__/
 *.pyc
+.pytest_cache/
 .data/
 data/
 *.db
-.streamlit/
-
+.streamlit/secrets.toml
 trained_models/
