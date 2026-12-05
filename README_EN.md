@@ -37,11 +37,13 @@ Community Cloud apps sleep after 12 hours without traffic and local SQLite stora
 
 ## Digital-asset support
 
-The dashboard provides two optional donation slots. A wallet is displayed only after its asset, exact network, and full public address are all supplied. Do not send funds to an address that is not explicitly displayed in the live dashboard. Contributions are voluntary project support, not an investment, purchase, or promise of financial return.
+The dashboard displays four public receiving destinations: Bitcoin Mainnet (BTC / Legacy P2PKH), USDT on Ethereum (ERC-20), USDT on BNB Smart Chain (BEP-20), and USDT on Solana (SPL). These public addresses are intentionally included in source code; no private keys or recovery phrases are stored in this repository.
 
-Configure each slot in Streamlit Secrets with `DONATION_1_ASSET`, `DONATION_1_NETWORK`, `DONATION_1_ADDRESS` and the corresponding `DONATION_2_*` values. Incomplete slots remain disabled.
+Each card identifies its receiving network and the relevant token contract or mint reference. On BNB Smart Chain, use the Binance-Peg BSC-USD contract shown in the card. On Solana, use the official USD₮ mint and ensure the destination's USDT associated token account (ATA) exists or can be created by the sending wallet. The Ethereum and BNB destinations intentionally use the same EVM address, but the networks and balances remain separate.
+
+Always verify the network, asset, and token contract before sending; start with a small test transfer. Contributions are voluntary and are not an investment, purchase, or promise of return. Format checks do not prove address ownership, on-chain account existence, or wallet-provider deposit support.
 
 ## Copyright and modification rights
 
-Copyright © 2026 Mohamed Mahdi “Al-Souri”. All rights reserved. Public repository visibility does not grant an open-source licence or implied permission to copy, modify, create derivative works, redistribute, resell, or commercially exploit this software. Such use requires prior written permission from the rights holder. When permission is granted, retain the copyright and attribution notices. Third-party components remain subject to their respective licences. See [RIGHTS_AND_LICENSE.md](RIGHTS_AND_LICENSE.md).
+Copyright © 2026–2027 Mohamed Mahdi “Al-Souri”. All rights reserved. Public repository visibility does not grant an open-source licence or implied permission to copy, modify, create derivative works, redistribute, resell, or commercially exploit this software. Such use requires prior written permission from the rights holder. When permission is granted, retain the copyright and attribution notices. Third-party components remain subject to their respective licences. See [RIGHTS_AND_LICENSE.md](RIGHTS_AND_LICENSE.md).
 
