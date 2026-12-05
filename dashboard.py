@@ -267,8 +267,12 @@ with overview:
             "عمر السعر ms": x.get("quote_age_ms") if x.get("reference_price") is not None else None,
         } for x in signals])
         st.dataframe(frame, use_container_width=True, hide_index=True)
-        st.download_button("تنزيل ملخص CSV", frame.to_csv(index=False).encode("utf-8-sig"),
-                           file_name="tradin_market_overview.csv", mime="text/csv")
+        if check_permission(user_tier, "limited_export"):
+            st.download_button("تنزيل ملخص CSV", frame.head(10).to_csv(index=False).encode("utf-8-sig"),
+                               file_name="tradin_finance_overview_limited.csv", mime="text/csv")
+        else:
+            st.caption("تصدير البيانات متاح بعد إنشاء حساب مجاني.");
+
     st.markdown('<div class="section">حالة الخطط</div>', unsafe_allow_html=True)
     if signals:
         plans = []
@@ -435,8 +439,14 @@ with tape:
         cols = [x for x in ["وقت UTC", "symbol", "source", "bid", "ask", "last", "price", "volume"] if x in frame]
         frame = frame[cols]
         st.dataframe(frame, use_container_width=True, hide_index=True, height=410)
-        st.download_button("تنزيل شريط الأسعار CSV", frame.to_csv(index=False).encode("utf-8-sig"),
-                           file_name="tradin_price_tape.csv", mime="text/csv")
+        if check_permission(user_tier, "full_export"):
+            st.download_button("تنزيل سجل الأسعار الكامل CSV", frame.to_csv(index=False).encode("utf-8-sig"),
+                               file_name="tradin_finance_full_price_tape.csv", mime="text/csv")
+        elif check_permission(user_tier, "limited_export"):
+            st.download_button("تنزيل عينة محدودة CSV", frame.head(50).to_csv(index=False).encode("utf-8-sig"),
+                               file_name="tradin_finance_limited_price_sample.csv", mime="text/csv")
+        else:
+            st.caption("تصدير سجل الأسعار متاح للحسابات المسجلة؛ التصدير الكامل لباقة Elite.")
     else:
         st.info("لا توجد أسعار مخزنة حتى الآن.")
 
