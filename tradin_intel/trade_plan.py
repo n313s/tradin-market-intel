@@ -107,15 +107,6 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     if missing:
         diagnostics["qualification_failures"] = missing
         return _wait("RULE_BASED_QUALIFICATION_FAILED.", diagnostics)
-    try:
-        rsi_value = float(qualification.get("rsi_14"))
-    except (TypeError, ValueError):
-        return _wait("RSI_CONFIRMATION_UNAVAILABLE.", diagnostics)
-    model_direction = "BUY" if float(snapshot.get("directional_score", 0) or 0) >= 0 else "SELL"
-    if model_direction == "BUY" and not 50.0 <= rsi_value <= 65.0:
-        return _wait("BUY_RSI_OUTSIDE_50_65.", diagnostics)
-    if model_direction == "SELL" and not 35.0 <= rsi_value <= 50.0:
-        return _wait("SELL_RSI_OUTSIDE_35_50.", diagnostics)
     if symbol_cfg.get("asset_class") in {"forex", "metal"}:
         macro = qualification.get("macro_context")
         if not isinstance(macro, dict) or macro.get("dxy_confirmed") is not True or macro.get("us10y_confirmed") is not True:
@@ -188,6 +179,21 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
         return _wait("NO_APPROVED_HORIZON_MODEL.", diagnostics)
     chosen = max(candidates)
     _, best, margin, _, horizon, direction, buy_p, sell_p, hold_p = chosen
+    try:
+        rsi_value = float(qualification.get("rsi_14"))
+        ema50_slope = float(qualification.get("ema50_slope"))
+    except (TypeError, ValueError):
+        return _wait("RSI_OR_EMA50_CONFIRMATION_UNAVAILABLE.", diagnostics)
+    if qualification.get("trend_direction") != direction or qualification.get("confirmation_direction") != direction:
+        return _wait("RULE_DIRECTION_DISAGREEMENT.", diagnostics)
+    if direction == "BUY" and (not 50.0 <= rsi_value <= 65.0 or ema50_slope <= 0):
+        return _wait("BUY_TREND_RSI_OR_EMA50_GATE_FAILED.", diagnostics)
+    if direction == "SELL" and (not 35.0 <= rsi_value <= 50.0 or ema50_slope >= 0):
+        return _wait("SELL_TREND_RSI_OR_EMA50_GATE_FAILED.", diagnostics)
+    if symbol_cfg.get("asset_class") == "metal":
+        macro = qualification.get("macro_context") or {}
+        if macro.get("gold_context_direction") != direction:
+            return _wait("GOLD_MACRO_CONTEXT_DIRECTION_MISMATCH.", diagnostics)
     diagnostics.update({"buy_probability": round(buy_p, 4), "sell_probability": round(sell_p, 4),
                         "hold_probability": round(hold_p, 4), "probability_margin": round(margin, 4)})
     if best < min_probability or margin < min_probability_margin or hold_p > 0.30:
