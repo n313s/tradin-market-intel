@@ -28,12 +28,12 @@ STALE_AFTER_SECONDS = "12"
 SIGNAL_MIN_HISTORY_SECONDS = "60"
 ~~~
 
-The cloud profile uses public Binance Spot market data for BTCUSDT, ETHUSDT, and SOLUSDT only. It attempts WebSocket and falls back to the public REST endpoint with five-second polling when the WebSocket returns HTTP 451. REST polling is less granular and is not an independent second source. It is not a Tradin broker feed, does not include MT5 account context, and intentionally cannot qualify a trade plan from a single provider group. WAIT is expected.
+The cloud profile currently uses public Binance Spot market data for BTCUSDT, ETHUSDT, and SOLUSDT only. The live Streamlit URL has recently shown a prolonged startup/loading state and needs its Community Cloud logs reviewed. The custom landing-domain deployment is configured through GitHub Actions, but 7arb.vip still returns ERR_EMPTY_RESPONSE until its DNS is corrected. Community Cloud apps use a streamlit.app subdomain and do not support binding app.7arb.vip directly. It attempts WebSocket and falls back to the public REST endpoint with five-second polling when the WebSocket returns HTTP 451. REST polling is less granular and is not an independent second source. It is not a Tradin broker feed, does not include MT5 account context, and intentionally cannot qualify a trade plan from a single provider group. WAIT is expected.
 
 
 ## Interactive 3D UI and subscription requests
 
-Version 2.3 adds an interactive Plotly 3D view that can be rotated and zoomed. Its axes show elapsed time, relative price change, and rolling volatility calculated from observed ticks. It is descriptive visualization, not a predictive model.
+Version 2.4 provides a descriptive Plotly 2D/3D view with camera rotation, reset, and a lightweight 2D mode. Its axes show elapsed time, relative price change, and rolling volatility calculated from observed ticks. It is descriptive visualization, not a predictive model.
 
 The subscription tab supports Supabase email sign-in and annual plans (Starter $9, Pro $99, Elite $999; 365 days each), subject to Supabase setup. Requests remain `PENDING_REVIEW` until an administrator verifies the on-chain transfer. See [SUBSCRIPTION_SETUP.md](SUBSCRIPTION_SETUP.md).
 
