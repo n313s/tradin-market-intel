@@ -42,12 +42,15 @@ class SubscriptionPaymentTests(unittest.TestCase):
             ok, _ = submit_subscription_request(
                 "https://example.supabase.co", "anon-key",
                 {"status": "PENDING_REVIEW"},
+                access_token="user-jwt",
             )
         self.assertTrue(ok)
         request = opener.call_args.args[0]
         self.assertEqual(request.method, "POST")
         self.assertTrue(request.full_url.endswith("/rest/v1/subscription_requests"))
         self.assertEqual(request.get_header("Prefer"), "return=minimal")
+        self.assertEqual(request.get_header("Authorization"), "Bearer user-jwt")
+        self.assertEqual(request.get_header("Apikey"), "anon-key")
 
 
 if __name__ == "__main__":
