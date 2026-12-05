@@ -71,6 +71,20 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
         "quote_age_ms": snapshot.get("quote_age_ms"),
         "agreement_index": snapshot.get("agreement_index"),
     }
+    try:
+        risk_fraction = float(risk_fraction)
+        max_margin_usage = float(max_margin_usage)
+        min_probability = float(min_probability)
+        min_probability_margin = float(min_probability_margin)
+    except (TypeError, ValueError):
+        return _wait("INVALID_RISK_OR_MODEL_CONFIGURATION.", diagnostics)
+    if (not all(math.isfinite(x) for x in
+                (risk_fraction, max_margin_usage, min_probability, min_probability_margin))
+            or not 0 < risk_fraction <= 0.01
+            or not 0 < max_margin_usage <= 1.0
+            or not 0.5 <= min_probability <= 1.0
+            or not 0 <= min_probability_margin <= 1.0):
+        return _wait("INVALID_RISK_OR_MODEL_CONFIGURATION.", diagnostics)
     if snapshot.get("reference_source") != "mt5":
         return _wait("NO_BROKER_QUOTE: require a current quote from the connected Tradin MT5 terminal.", diagnostics)
     if not snapshot.get("warmed_up"):
@@ -81,13 +95,20 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
         return _wait("INSUFFICIENT_DIRECTIONAL_CONFIRMATION: fewer than two provider groups have directional evidence.", diagnostics)
     if float(snapshot.get("agreement_index", 0) or 0) < 65:
         return _wait("SOURCE_CONSENSUS_TOO_LOW.", diagnostics)
-    if snapshot.get("quote_age_ms") is None or float(snapshot["quote_age_ms"]) > 2500:
+    try:
+        quote_age = float(snapshot.get("quote_age_ms"))
+        event_age = snapshot.get("quote_event_age_ms")
+        event_age = float(event_age) if event_age is not None else None
+    except (TypeError, ValueError):
+        return _wait("INVALID_BROKER_QUOTE_AGE.", diagnostics)
+    if not math.isfinite(quote_age) or quote_age < 0 or quote_age > 2500:
         return _wait("BROKER_QUOTE_STALE: local quote receipt age exceeds 2500 ms.", diagnostics)
-    event_age = snapshot.get("quote_event_age_ms")
-    if event_age is not None and float(event_age) > 2500:
+    if event_age is not None and (not math.isfinite(event_age) or event_age < 0 or event_age > 2500):
         return _wait("BROKER_MARKET_TICK_STALE: MT5 event timestamp is older than 2500 ms.", diagnostics)
     bid, ask = snapshot.get("bid"), snapshot.get("ask")
-    if not isinstance(bid, (float, int)) or not isinstance(ask, (float, int)) or bid <= 0 or ask < bid:
+    if (not isinstance(bid, (float, int)) or not isinstance(ask, (float, int))
+            or not math.isfinite(float(bid)) or not math.isfinite(float(ask))
+            or bid <= 0 or ask < bid):
         return _wait("INVALID_BROKER_BID_ASK.", diagnostics)
     mid = (float(bid) + float(ask)) / 2.0
     spread_bps = (float(ask) - float(bid)) / mid * 10_000.0 if mid else None
@@ -101,19 +122,28 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
 
     candidates = []
     for horizon, pred in predictions.items():
-        if pred.get("model_status") != "APPROVED":
+        if not isinstance(pred, dict) or pred.get("model_status") != "APPROVED":
             continue
-        buy_p = float(pred.get("buy_probability", 0))
-        sell_p = float(pred.get("sell_probability", 0))
-        hold_p = float(pred.get("hold_probability", 1))
+        try:
+            buy_p = float(pred.get("buy_probability"))
+            sell_p = float(pred.get("sell_probability"))
+            hold_p = float(pred.get("hold_probability"))
+            brier_value = float(pred.get("holdout_brier"))
+            horizon_value = int(horizon)
+        except (TypeError, ValueError):
+            continue
+        probabilities = (buy_p, sell_p, hold_p)
+        if (not all(math.isfinite(x) and 0.0 <= x <= 1.0 for x in probabilities)
+                or not 0.98 <= sum(probabilities) <= 1.02
+                or not math.isfinite(brier_value) or not 0.0 <= brier_value <= 1.0
+                or horizon_value <= 0):
+            continue
         direction = "BUY" if buy_p > sell_p else "SELL"
         best = max(buy_p, sell_p)
         second = max(hold_p, min(buy_p, sell_p))
         margin = best - second
-        brier = pred.get("holdout_brier")
-        brier_value = float(brier if brier is not None else 1.0)
         quality_score = best * margin * max(0.01, 1.0 - brier_value)
-        candidates.append((quality_score, best, margin, -brier_value, int(horizon),
+        candidates.append((quality_score, best, margin, -brier_value, horizon_value,
                            direction, buy_p, sell_p, hold_p))
     if not candidates:
         return _wait("NO_APPROVED_HORIZON_MODEL.", diagnostics)
@@ -127,10 +157,20 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     if (direction == "BUY" and score <= 0) or (direction == "SELL" and score >= 0):
         return _wait("MODEL_AND_MULTI_SOURCE_MOMENTUM_DISAGREE.", diagnostics)
 
-    if not broker_context or not broker_context.get("account") or not broker_context.get("symbols", {}).get(snapshot["symbol"]):
+    if not isinstance(broker_context, dict) or not broker_context.get("account") or not broker_context.get("symbols", {}).get(snapshot["symbol"]):
         return _wait("MT5_ACCOUNT_OR_SYMBOL_SPEC_UNAVAILABLE: exact lot sizing is disabled.", diagnostics)
+    try:
+        captured_ts = float(broker_context.get("captured_ts"))
+        context_age = time.time() - captured_ts
+    except (TypeError, ValueError):
+        return _wait("MT5_CONTEXT_TIMESTAMP_UNAVAILABLE.", diagnostics)
+    diagnostics["broker_context_age_ms"] = round(context_age * 1000.0, 1)
+    if not math.isfinite(context_age) or context_age < -0.5 or context_age > 2.5:
+        return _wait("MT5_ACCOUNT_CONTEXT_STALE_OR_INVALID.", diagnostics)
     account = broker_context["account"]
     spec = broker_context["symbols"][snapshot["symbol"]]
+    if account.get("trade_allowed") is not True:
+        return _wait("BROKER_ACCOUNT_TRADING_DISABLED.", diagnostics)
     equity = float(account.get("equity", 0) or 0)
     free_margin = float(account.get("free_margin", 0) or 0)
     if equity <= 0 or free_margin <= 0:
@@ -147,15 +187,24 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     if stop_bps > max_stop_bps:
         return _wait("VOLATILITY_TOO_HIGH_FOR_CONFIGURED_STOP_LIMIT.", diagnostics)
 
-    trade_mode = int(spec.get("trade_mode", 4))
+    try:
+        trade_mode = int(spec.get("trade_mode"))
+    except (TypeError, ValueError):
+        return _wait("BROKER_SYMBOL_TRADE_MODE_UNAVAILABLE.", diagnostics)
+    if trade_mode not in (0, 1, 2, 3, 4):
+        return _wait("BROKER_SYMBOL_TRADE_MODE_INVALID.", diagnostics)
     # MetaTrader 5: 0 disabled, 1 long-only, 2 short-only, 3 close-only, 4 full.
     if direction == "BUY" and trade_mode in (0, 2, 3):
         return _wait("BROKER_SYMBOL_MODE_DOES_NOT_ALLOW_BUY.", diagnostics)
     if direction == "SELL" and trade_mode in (0, 1, 3):
         return _wait("BROKER_SYMBOL_MODE_DOES_NOT_ALLOW_SELL.", diagnostics)
-    symbol_name = str(spec.get("broker_symbol", ""))
+    symbol_name = str(spec.get("broker_symbol", "")).strip()
+    if not symbol_name:
+        return _wait("BROKER_SYMBOL_NAME_UNAVAILABLE.", diagnostics)
     digits = int(spec.get("digits", 5))
     point = float(spec.get("point", 0) or 0)
+    if point <= 0 or not math.isfinite(point):
+        return _wait("BROKER_SYMBOL_POINT_INVALID.", diagnostics)
     stops_level = int(spec.get("trade_stops_level", 0) or 0)
     tick_size = float(spec.get("trade_tick_size", 0.0) or 0.0)
     entry = _tick_round(float(ask if direction == "BUY" else bid), tick_size, digits, "nearest")
@@ -175,19 +224,23 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     try:
         import MetaTrader5 as mt5
         order_type = mt5.ORDER_TYPE_BUY if direction == "BUY" else mt5.ORDER_TYPE_SELL
-        # Do not create a second same-symbol exposure automatically; require manual review first.
+        # Fail closed if exposure queries fail or the terminal API is incomplete.
         positions_get = getattr(mt5, "positions_get", None)
         orders_get = getattr(mt5, "orders_get", None)
-        if callable(positions_get):
-            current_positions = positions_get(symbol=symbol_name)
-            if current_positions:
-                return _wait("EXISTING_POSITION_REQUIRES_MANUAL_REVIEW.", diagnostics)
-        if callable(orders_get):
-            pending_orders = orders_get(symbol=symbol_name)
-            if pending_orders:
-                return _wait("EXISTING_PENDING_ORDER_REQUIRES_MANUAL_REVIEW.", diagnostics)
+        if not callable(positions_get) or not callable(orders_get):
+            return _wait("MT5_EXPOSURE_QUERY_UNAVAILABLE.", diagnostics)
+        current_positions = positions_get(symbol=symbol_name)
+        if current_positions is None:
+            return _wait(f"MT5_POSITIONS_QUERY_FAILED: {mt5.last_error()}", diagnostics)
+        if current_positions:
+            return _wait("EXISTING_POSITION_REQUIRES_MANUAL_REVIEW.", diagnostics)
+        pending_orders = orders_get(symbol=symbol_name)
+        if pending_orders is None:
+            return _wait(f"MT5_ORDERS_QUERY_FAILED: {mt5.last_error()}", diagnostics)
+        if pending_orders:
+            return _wait("EXISTING_PENDING_ORDER_REQUIRES_MANUAL_REVIEW.", diagnostics)
         one_lot_loss = mt5.order_calc_profit(order_type, symbol_name, 1.0, entry, stop)
-        if one_lot_loss is None or float(one_lot_loss) >= 0:
+        if one_lot_loss is None or not math.isfinite(float(one_lot_loss)) or float(one_lot_loss) >= 0:
             return _wait(f"MT5_ORDER_CALC_PROFIT_FAILED: {mt5.last_error()}", diagnostics)
         risk_cash_limit = equity * float(risk_fraction)
         reserve_fraction = min(0.50, max(0.0, float(cost_reserve_fraction)))
@@ -207,9 +260,9 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
         if actual_loss is None or abs(float(actual_loss)) > risk_cash_limit * 1.005:
             return _wait("RISK_BUDGET_VALIDATION_FAILED.", diagnostics)
         margin = mt5.order_calc_margin(order_type, symbol_name, volume, entry)
-        if margin is None:
+        if margin is None or not math.isfinite(float(margin)) or float(margin) <= 0:
             return _wait(f"MT5_ORDER_CALC_MARGIN_FAILED: {mt5.last_error()}", diagnostics)
-        if float(margin) > free_margin * float(max_margin_usage):
+        if float(margin) > free_margin * max_margin_usage:
             return _wait("MARGIN_USAGE_GATE_FAILED.", {**diagnostics, "estimated_margin": round(float(margin), 2),
                                                           "free_margin": round(free_margin, 2)})
     except ImportError:

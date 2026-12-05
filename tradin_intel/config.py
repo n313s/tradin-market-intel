@@ -10,7 +10,10 @@ load_dotenv(ROOT / ".env")
 
 
 def load_config(path: str | Path | None = None) -> dict:
-    cfg_path = Path(path) if path else ROOT / "config.json"
+    configured_path = path if path is not None else os.getenv("CONFIG_PATH", "config.json")
+    cfg_path = Path(configured_path)
+    if not cfg_path.is_absolute():
+        cfg_path = ROOT / cfg_path
     with cfg_path.open("r", encoding="utf-8") as f:
         cfg = json.load(f)
     if not isinstance(cfg.get("symbols"), list) or not cfg["symbols"]:

@@ -30,6 +30,28 @@ def _second_bars(history: deque[Tick], now: float, lookback: int = 240) -> list[
     return [buckets[k] for k in sorted(buckets)]
 
 
+def _volatility_60s_bps(history: deque[Tick], now: float, lookback_seconds: int = 60,
+                        min_coverage: float = 0.50) -> float | None:
+    """Calculate one-second realized volatility only from adjacent epoch seconds."""
+    start = int(now) - int(lookback_seconds)
+    end = int(now)
+    buckets: dict[int, float] = {}
+    for tick in history:
+        second = int(tick.received_ts)
+        if start <= second < end and tick.price is not None and tick.price > 0:
+            buckets[second] = float(tick.price)
+    ordered = sorted(buckets.items())
+    returns = [
+        math.log(price / previous_price) * 10_000.0
+        for (second, price), (previous_second, previous_price)
+        in zip(ordered[1:], ordered[:-1])
+        if second - previous_second == 1 and price > 0 and previous_price > 0
+    ]
+    expected = max(1, lookback_seconds - 1)
+    required = max(30, int(expected * min_coverage))
+    return statistics.pstdev(returns) if len(returns) >= required else None
+
+
 def _ema(values: list[float], period: int) -> float | None:
     if len(values) < max(3, period):
         return None
@@ -68,9 +90,7 @@ def _source_features(history: deque[Tick], now: float) -> dict:
     ema36 = _ema(bars[-180:], 36)
     ema_gap = ((ema12 / ema36) - 1.0) * 10_000.0 if ema12 and ema36 and ema36 > 0 else None
     rsi = _rsi(bars[-60:], 14)
-    returns = [math.log(bars[i] / bars[i - 1]) * 10_000.0
-               for i in range(1, len(bars)) if bars[i - 1] > 0 and bars[i] > 0]
-    volatility = statistics.pstdev(returns[-60:]) if len(returns) >= 3 else None
+    volatility = _volatility_60s_bps(history, now)
     latest = history[-1] if history else None
     imbalance = None
     if latest and latest.bid_size is not None and latest.ask_size is not None:

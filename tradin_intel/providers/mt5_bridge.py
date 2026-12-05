@@ -20,6 +20,7 @@ def get_trade_context(symbols: list[dict]) -> dict | None:
             "currency": str(getattr(account, "currency", "")),
             "server": str(getattr(account, "server", "")),
             "trade_allowed": bool(getattr(account, "trade_allowed", False)),
+            "trade_expert": bool(getattr(account, "trade_expert", False)),
         }
         specs = {}
         for item in symbols:

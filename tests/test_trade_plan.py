@@ -21,19 +21,24 @@ class TradePlanTests(unittest.TestCase):
             "holdout_brier": 0.14,
         }}
         self.context = {
-            "account": {"equity": 10000, "free_margin": 5000, "currency": "USD"},
+            "captured_ts": time.time(),
+            "account": {"equity": 10000, "free_margin": 5000, "currency": "USD",
+                        "trade_allowed": True},
             "symbols": {"EURUSD": {
                 "broker_symbol": "EURUSD", "digits": 5, "point": 0.00001,
                 "volume_min": 0.01, "volume_max": 100, "volume_step": 0.01,
-                "trade_stops_level": 0,
+                "trade_stops_level": 0, "trade_mode": 4,
             }},
         }
         fake = types.SimpleNamespace(
             ORDER_TYPE_BUY=0, ORDER_TYPE_SELL=1,
+            positions_get=lambda **kwargs: (),
+            orders_get=lambda **kwargs: (),
             order_calc_profit=lambda action, symbol, volume, entry, close: (close-entry)*100000*volume,
             order_calc_margin=lambda action, symbol, volume, price: volume*100,
             last_error=lambda: (0, "ok"),
         )
+        self.fake = fake
         self.previous = sys.modules.get("MetaTrader5")
         sys.modules["MetaTrader5"] = fake
 
@@ -76,6 +81,41 @@ class TradePlanTests(unittest.TestCase):
         self.assertEqual(plan["expires_at"], plan["generated_ts"] + 3.0)
         self.assertTrue(is_trade_plan_fresh(plan, snapshot["updated_ts"], now=now + 1.0))
         self.assertFalse(is_trade_plan_fresh(plan, snapshot["updated_ts"], now=now + 4.0))
+
+    def test_account_trading_permission_is_required(self):
+        context = {**self.context, "account": {**self.context["account"], "trade_allowed": False}}
+        plan = build_trade_plan(self.snapshot, self.predictions, context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("BROKER_ACCOUNT_TRADING_DISABLED", plan["reason"])
+
+    def test_stale_account_context_is_rejected(self):
+        context = {**self.context, "captured_ts": time.time() - 5.0}
+        plan = build_trade_plan(self.snapshot, self.predictions, context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("MT5_ACCOUNT_CONTEXT_STALE", plan["reason"])
+
+    def test_failed_positions_query_is_rejected(self):
+        self.fake.positions_get = lambda **kwargs: None
+        plan = build_trade_plan(self.snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("MT5_POSITIONS_QUERY_FAILED", plan["reason"])
+
+    def test_missing_orders_query_is_rejected(self):
+        self.fake.orders_get = None
+        plan = build_trade_plan(self.snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("MT5_EXPOSURE_QUERY_UNAVAILABLE", plan["reason"])
+
+    def test_invalid_model_probabilities_are_rejected(self):
+        invalid = {60: {**self.predictions[60], "buy_probability": 1.2}}
+        plan = build_trade_plan(self.snapshot, invalid, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("NO_APPROVED_HORIZON_MODEL", plan["reason"])
 
     def test_one_directional_source_fails_closed(self):
         snapshot = {**self.snapshot, "directional_groups": 1}
