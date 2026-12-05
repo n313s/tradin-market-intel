@@ -4,18 +4,26 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sqlite3
 import threading
 import time
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from tradin_intel.config import ROOT, env_settings
 from tradin_intel.donations import DONATION_WALLETS
 from tradin_intel.trade_plan import is_trade_plan_fresh
+from tradin_intel.visuals import build_3d_market_frame
+from tradin_intel.subscriptions import (
+    submit_subscription_request,
+    transaction_explorer_url,
+    valid_transaction_hash,
+)
 
 LOG = logging.getLogger("tradin-dashboard")
 st.set_page_config(page_title="Tradin Market Intel", page_icon="📊", layout="wide")
@@ -116,19 +124,44 @@ st.markdown(
       @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
       html, body, [class*="css"], .stApp {font-family:'IBM Plex Sans Arabic',sans-serif;}
       .stApp, section[data-testid="stSidebar"], .block-container {direction:rtl;text-align:right;}
-      .stApp {background:radial-gradient(circle at 85% 0%,rgba(27,91,124,.18),transparent 31%),#0b1220;}
-      section[data-testid="stSidebar"] {background:#0e1929;border-left:1px solid rgba(148,163,184,.16);}
-      .block-container {max-width:1500px;padding-top:1.25rem;}
-      .hero {direction:rtl;border:1px solid rgba(148,163,184,.2);border-radius:18px;padding:22px 25px;margin-bottom:16px;background:linear-gradient(115deg,#10283c,#172339);}
-      .kicker {color:#7dd3e5;font-size:.78rem;font-weight:700;letter-spacing:.08em;}
-      .hero h1 {color:#f3f7fb;font-size:1.8rem;margin:.25rem 0;}
-      .hero p {color:#b7c8d8;margin:0;}
-      .pill {display:inline-block;margin:12px 5px 0 0;padding:4px 10px;border:1px solid #405269;border-radius:999px;color:#c6d4e1;font-size:.76rem;}
-      div[data-testid="stMetric"] {background:rgba(19,34,53,.8);border:1px solid rgba(148,163,184,.18);border-radius:14px;padding:12px 14px;}
-      div[data-testid="stMetricLabel"] {color:#9fb4c8;}
-      div[data-testid="stMetricValue"] {color:#f4f8fc;}
-      .section {color:#e6edf5;font-size:1.08rem;font-weight:700;margin:.4rem 0 .7rem;}
+      .stApp {background:radial-gradient(circle at 12% 0%,rgba(14,165,233,.13),transparent 28%),radial-gradient(circle at 88% 12%,rgba(124,58,237,.16),transparent 30%),linear-gradient(145deg,#070d18 0%,#0c1728 48%,#09111f 100%);}
+      section[data-testid="stSidebar"] {background:linear-gradient(180deg,#0b1628,#101c30);border-left:1px solid rgba(148,163,184,.16);}
+      .block-container {max-width:1600px;padding-top:1.15rem;padding-bottom:2.5rem;}
+      .hero-3d {position:relative;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(190px,.75fr);align-items:center;gap:18px;overflow:hidden;direction:rtl;border:1px solid rgba(125,211,252,.22);border-radius:24px;padding:25px 30px;margin-bottom:18px;background:linear-gradient(115deg,rgba(10,31,51,.97),rgba(20,29,58,.93) 58%,rgba(30,25,65,.9));box-shadow:0 22px 65px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.08);perspective:1100px;}
+      .hero-3d:after {content:"";position:absolute;inset:auto -8% -90% -8%;height:180%;background:radial-gradient(ellipse,rgba(34,211,238,.12),transparent 62%);pointer-events:none;}
+      .hero-copy {position:relative;z-index:2;}
+      .hero-kicker {color:#67e8f9;font-size:.72rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;}
+      .hero-3d h1 {color:#f5fbff;font-size:clamp(1.6rem,3.2vw,2.35rem);font-weight:700;margin:.35rem 0 .5rem;letter-spacing:-.035em;}
+      .hero-3d p {color:#b6c9dd;font-size:.95rem;max-width:780px;line-height:1.8;margin:0;}
+      .hero-pills {display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}
+      .hero-pill {padding:6px 11px;border-radius:999px;border:1px solid rgba(148,190,220,.24);background:rgba(7,18,34,.45);color:#d3e6f7;font-size:.72rem;}
+      .hero-stage {height:180px;position:relative;z-index:2;display:grid;place-items:center;transform-style:preserve-3d;}
+      .hero-core {width:92px;height:92px;border-radius:50%;display:grid;place-items:center;color:#e0fbff;font-size:1.3rem;font-weight:700;letter-spacing:.08em;background:radial-gradient(circle at 32% 26%,#c4f1ff 0%,#38bdf8 13%,#155e9b 38%,#111a48 72%);box-shadow:0 0 32px rgba(56,189,248,.42),inset -12px -12px 25px rgba(2,6,23,.62),inset 8px 8px 20px rgba(255,255,255,.2);transform:translateZ(35px);animation:core-float 6s ease-in-out infinite;}
+      .hero-ring {position:absolute;width:166px;height:62px;border:1px solid rgba(103,232,249,.55);border-radius:50%;transform:rotateX(68deg) rotateZ(-24deg);box-shadow:0 0 14px rgba(34,211,238,.12);}
+      .hero-ring.ring-two {width:194px;height:80px;border-color:rgba(167,139,250,.55);transform:rotateX(68deg) rotateZ(48deg);animation:ring-turn 16s linear infinite;}
+      .hero-ring.ring-three {width:142px;height:140px;border-color:rgba(125,211,252,.25);transform:rotateY(70deg) rotateZ(15deg);}
+      .hero-spark {position:absolute;width:9px;height:9px;border-radius:50%;background:#a5f3fc;box-shadow:0 0 20px #22d3ee;transform:translate(70px,-42px) translateZ(70px);}
+      @keyframes core-float {0%,100%{transform:translate3d(0,2px,35px)}50%{transform:translate3d(0,-8px,48px)}}
+      @keyframes ring-turn {to{transform:rotateX(68deg) rotateZ(408deg)}}
+      .section {color:#e8f2ff;font-size:1.08rem;font-weight:700;margin:.55rem 0 .75rem;}
+      div[data-testid="stMetric"] {background:linear-gradient(145deg,rgba(22,43,67,.94),rgba(12,25,42,.94));border:1px solid rgba(125,211,252,.16);border-radius:16px;padding:14px 16px;box-shadow:0 12px 30px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.045);transform:perspective(900px) rotateX(2deg);transition:transform .22s ease,box-shadow .22s ease;}
+      div[data-testid="stMetric"]:hover {transform:perspective(900px) rotateX(0deg) translateY(-4px);box-shadow:0 18px 35px rgba(0,0,0,.28),0 0 22px rgba(56,189,248,.08);}
+      div[data-testid="stMetricLabel"] {color:#a7bdd3;}
+      div[data-testid="stMetricValue"] {color:#f2faff;}
+      .stTabs [data-baseweb="tab-list"] {gap:7px;border-bottom:1px solid rgba(148,163,184,.15);}
+      .stTabs [data-baseweb="tab"] {height:45px;padding:0 16px;border-radius:12px 12px 0 0;background:rgba(18,36,57,.62);color:#c3d4e6;}
+      .stTabs [aria-selected="true"] {background:linear-gradient(135deg,rgba(14,165,233,.18),rgba(124,58,237,.15));color:#e8faff;border-bottom:2px solid #38bdf8;}
+      div[data-testid="stDataFrame"] {border:1px solid rgba(148,163,184,.17);border-radius:14px;overflow:hidden;}
+      .stButton>button,.stDownloadButton>button {border-radius:11px;border:1px solid rgba(56,189,248,.34);background:linear-gradient(120deg,rgba(14,165,233,.2),rgba(99,102,241,.18));color:#e4f7ff;}
+      .stButton>button:hover,.stDownloadButton>button:hover {border-color:#67e8f9;color:#fff;box-shadow:0 0 20px rgba(34,211,238,.12);}
+      .sub-card {height:100%;padding:18px;border:1px solid rgba(125,211,252,.18);border-radius:17px;background:linear-gradient(145deg,rgba(20,42,65,.9),rgba(12,24,41,.94));box-shadow:0 12px 32px rgba(0,0,0,.2);}
+      .sub-card h3 {color:#e9f8ff;margin:0 0 9px;font-size:1.02rem;}
+      .sub-price {color:#67e8f9;font-size:1.45rem;font-weight:700;margin:8px 0;}
+      .sub-muted {color:#a9bfd3;font-size:.82rem;line-height:1.7;}
+      .micro-label {color:#67e8f9;font-weight:700;font-size:.72rem;letter-spacing:.1em;}
       footer {visibility:hidden;}
+      @media (max-width:700px) {.hero-3d{grid-template-columns:1fr;padding:20px}.hero-stage{height:110px}.hero-core{width:70px;height:70px}.hero-ring{transform:scale(.72) rotateX(68deg) rotateZ(-24deg)}}
+      @media (prefers-reduced-motion: reduce) {.hero-core,.hero-ring.ring-two{animation:none!important} *{scroll-behavior:auto!important}}
     </style>
     """,
     unsafe_allow_html=True,
@@ -143,14 +176,22 @@ if not db_path.is_absolute():
 
 st.markdown(
     """
-    <div class="hero">
-      <div class="kicker">QUANTITATIVE MARKET INTELLIGENCE</div>
-      <h1>Tradin Market Intel</h1>
-      <p>مركز استخبارات الأسواق — متابعة الأسعار والمؤشرات الكمية ومخرجات النماذج في لوحة واحدة</p>
-      <span class="pill">الإصدار 2.2</span>
-      <span class="pill">مراقبة وتحليل</span>
-      <span class="pill">لا تنفيذ آلي للأوامر</span>
-    </div>
+    <section class="hero-3d" aria-label="Tradin Market Intel dashboard">
+      <div class="hero-copy">
+        <div class="hero-kicker">QUANTITATIVE MARKET INTELLIGENCE · v2.3</div>
+        <h1>Tradin Market Intel</h1>
+        <p>منصة استخبارات الأسواق — قراءة مترابطة للسعر والزخم والتقلب وجودة مصادر البيانات، بواجهة تفاعلية ثلاثية الأبعاد.</p>
+        <div class="hero-pills">
+          <span class="hero-pill">بيانات سوق عامة</span>
+          <span class="hero-pill">تحليل كمي ومرئي</span>
+          <span class="hero-pill">قراءة فقط · بلا تنفيذ أوامر</span>
+        </div>
+      </div>
+      <div class="hero-stage" aria-hidden="true">
+        <div class="hero-ring"></div><div class="hero-ring ring-two"></div><div class="hero-ring ring-three"></div>
+        <div class="hero-core">TMI</div><div class="hero-spark"></div>
+      </div>
+    </section>
     """,
     unsafe_allow_html=True,
 )
@@ -194,7 +235,10 @@ metrics[3].metric(
     f"{freshest_quote_age_ms:,.0f} ms" if freshest_quote_age_ms is not None else "لا توجد أسعار حية",
 )
 
-overview, detail, sources, tape, about = st.tabs(["نظرة عامة", "تحليل الأداة", "مصادر البيانات", "شريط الأسعار", "عن المشروع"])
+overview, detail, market3d, sources, tape, subscription, about = st.tabs([
+    "نظرة عامة", "تحليل الأداة", "المشهد ثلاثي الأبعاد", "مصادر البيانات",
+    "شريط الأسعار", "الاشتراك والدفع", "عن المشروع"
+])
 
 with overview:
     st.markdown('<div class="section">ملخص السوق</div>', unsafe_allow_html=True)
@@ -290,6 +334,75 @@ with detail:
     else:
         st.info("لا توجد بيانات أداة بعد.")
 
+
+with market3d:
+    st.markdown('<div class="section">المشهد الكمي ثلاثي الأبعاد</div>', unsafe_allow_html=True)
+    st.caption("اسحب لتدوير المشهد، واستخدم عجلة الفأرة للتقريب. المحاور تمثل الزمن المنقضي، تغير السعر النسبي بالنقاط الأساسية، والتقلب المحسوب من العينات المرصودة.")
+    if signals:
+        symbol_3d = st.selectbox(
+            "الأداة في المشهد ثلاثي الأبعاد",
+            sorted(str(row.get("symbol")) for row in signals),
+            key="market-3d-symbol",
+        )
+        frame_3d = build_3d_market_frame(ticks, symbol_3d, limit=180)
+        if not frame_3d.empty:
+            color_values = frame_3d["momentum_bps"].tolist()
+            custom_values = frame_3d[["price", "momentum_bps", "rolling_volatility_bps"]].to_numpy()
+            figure = go.Figure(
+                data=[
+                    go.Scatter3d(
+                        x=frame_3d["elapsed_seconds"],
+                        y=frame_3d["relative_price_bps"],
+                        z=frame_3d["rolling_volatility_bps"],
+                        mode="lines+markers",
+                        line={"width": 6, "color": color_values, "colorscale": "Turbo", "showscale": False},
+                        marker={
+                            "size": 4, "color": color_values, "colorscale": "Turbo",
+                            "showscale": True,
+                            "colorbar": {"title": "الزخم<br>bps", "thickness": 12},
+                            "opacity": 0.92,
+                        },
+                        customdata=custom_values,
+                        hovertemplate=(
+                            "الزمن: %{x:.0f} ثانية<br>"
+                            "التغير النسبي: %{y:.2f} bps<br>"
+                            "التقلب المتحرك: %{z:.3f} bps<br>"
+                            "السعر: %{customdata[0]:,.6f}<br>"
+                            "الزخم: %{customdata[1]:.3f} bps<br>"
+                            "التقلب: %{customdata[2]:.3f} bps<extra></extra>"
+                        ),
+                        name=symbol_3d,
+                    )
+                ]
+            )
+            figure.update_layout(
+                template="plotly_dark", height=610,
+                margin={"l": 0, "r": 0, "t": 24, "b": 0},
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(8,18,32,0.5)",
+                scene={
+                    "xaxis": {"title": "الزمن · ثانية", "backgroundcolor": "rgba(10,25,42,.25)", "gridcolor": "rgba(148,163,184,.18)"},
+                    "yaxis": {"title": "تغير السعر · bps", "backgroundcolor": "rgba(10,25,42,.25)", "gridcolor": "rgba(148,163,184,.18)"},
+                    "zaxis": {"title": "التقلب المتحرك · bps", "backgroundcolor": "rgba(10,25,42,.25)", "gridcolor": "rgba(148,163,184,.18)"},
+                    "camera": {"eye": {"x": 1.65, "y": 1.55, "z": 1.15}},
+                    "aspectmode": "cube",
+                },
+                showlegend=False,
+            )
+            st.plotly_chart(
+                figure, use_container_width=True, theme=None,
+                config={"displaylogo": False, "scrollZoom": True, "responsive": True},
+            )
+            last = frame_3d.iloc[-1]
+            a, b, c = st.columns(3)
+            a.metric("آخر سعر مرصود", fmt(last["price"], 6))
+            b.metric("التغير النسبي المرصود", fmt(last["relative_price_bps"], 2, " bps"))
+            c.metric("التقلب المتحرك المرصود", fmt(last["rolling_volatility_bps"], 3, " bps"))
+            st.caption("هذه هندسة وصفية لآخر 180 عينة مستلمة كحد أقصى؛ ليست سطح توقعات أو احتمال ربح. لا تُستكمل الفجوات السعرية اصطناعياً.")
+        else:
+            st.info("لا توجد عينات كافية لبناء مسار ثلاثي الأبعاد. يلزم وصول 3 أسعار صحيحة على الأقل للأداة المختارة.")
+    else:
+        st.info("تظهر بيانات المشهد عند وصول أول أسعار حية.")
+
 with sources:
     st.markdown('<div class="section">صحة اتصالات مزودي البيانات</div>', unsafe_allow_html=True)
     if health:
@@ -321,21 +434,167 @@ with tape:
     else:
         st.info("لا توجد أسعار مخزنة حتى الآن.")
 
+
+with subscription:
+    st.markdown('<div class="section">عضوية Tradin Market Intel</div>', unsafe_allow_html=True)
+    st.markdown(
+        "بوابة طلب اشتراك مدفوعة باستخدام عناوين الاستقبال الحالية. رسوم الاشتراك هنا تُدفع لصاحب المشروع؛ "
+        "وليست طريقة لسداد فواتير مزودي البيانات مثل Twelve Data."
+    )
+    st.warning(
+        "إرسال طلب الدفع لا يفعّل الوصول تلقائياً. يجب فحص المعاملة على مستكشف الشبكة، "
+        "والتأكد من المستلم والمبلغ والرمز والتأكيدات، ثم اعتماد الطلب إدارياً. "
+        "النسخة الحالية لا تملك تسجيل دخول أو نظام صلاحيات مشتركين، لذلك لا تُعد هذه البوابة قفلاً للوصول المدفوع."
+    )
+
+    try:
+        subscription_settings = dict(st.secrets.get("subscription", {}))
+    except Exception:
+        subscription_settings = {}
+    supabase_url = str(subscription_settings.get("supabase_url", "")).strip()
+    supabase_anon_key = str(subscription_settings.get("supabase_anon_key", "")).strip()
+    raw_plans = subscription_settings.get("plans", {})
+    try:
+        raw_plans = dict(raw_plans)
+    except Exception:
+        raw_plans = {}
+
+    plan_rows = []
+    for code, item in raw_plans.items():
+        try:
+            item = dict(item)
+            price = float(item.get("price_usd", 0))
+            days = int(item.get("days", 30))
+            name = str(item.get("name", code)).strip()
+            if price > 0 and days > 0 and name:
+                plan_rows.append({"code": str(code), "name": name, "price_usd": price, "days": days})
+        except (TypeError, ValueError):
+            continue
+
+    plan_cols = st.columns(max(1, min(3, len(plan_rows) or 3)))
+    if plan_rows:
+        for idx, plan in enumerate(plan_rows):
+            with plan_cols[idx % len(plan_cols)]:
+                st.markdown(
+                    f'<div class="sub-card"><div class="micro-label">TRADIN MEMBERSHIP</div>'
+                    f'<h3>{plan["name"]}</h3><div class="sub-price">{plan["price_usd"]:,.2f} USD</div>'
+                    f'<div class="sub-muted">مدة الاشتراك: {plan["days"]} يوماً<br>'
+                    f'رمز الباقة: {plan["code"]}</div></div>',
+                    unsafe_allow_html=True,
+                )
+    else:
+        for idx, title in enumerate(("STARTER", "PRO", "ELITE")):
+            with plan_cols[idx]:
+                st.markdown(
+                    f'<div class="sub-card"><div class="micro-label">TRADIN MEMBERSHIP</div>'
+                    f'<h3>{title}</h3><div class="sub-price">قريباً</div>'
+                    f'<div class="sub-muted">يُعلن السعر والمدة بعد تحديد مستوى الخدمة وحقوق بيانات السوق.</div></div>',
+                    unsafe_allow_html=True,
+                )
+
+    if not plan_rows:
+        st.info("لم تُنشر أسعار الباقات بعد. أضف الأسعار والمدة في Streamlit Secrets قبل استقبال دفعات اشتراك؛ لم أضع أسعاراً افتراضية غير معتمدة.")
+    if not supabase_url or not supabase_anon_key:
+        st.info(
+            "تسجيل الطلبات الدائم غير مفعل بعد. يلزم إعداد مشروع Supabase وتشغيل ملف "
+            "SUPABASE_SUBSCRIPTIONS_SETUP.sql ثم إضافة supabase_url وsupabase_anon_key في Streamlit Secrets."
+        )
+    elif plan_rows:
+        st.markdown("#### إرسال طلب اشتراك")
+        wallets_by_network = {
+            "Bitcoin Mainnet": DONATION_WALLETS[0],
+            "Ethereum ERC-20": DONATION_WALLETS[1],
+            "BNB Smart Chain BEP-20": DONATION_WALLETS[2],
+            "Solana SPL": DONATION_WALLETS[3],
+        }
+        network_labels = {
+            "Bitcoin Mainnet": "BTC · Bitcoin Mainnet",
+            "Ethereum ERC-20": "USDT · Ethereum ERC-20",
+            "BNB Smart Chain BEP-20": "USDT · BNB Smart Chain BEP-20",
+            "Solana SPL": "USDT · Solana SPL",
+        }
+        reverse_labels = {value: key for key, value in network_labels.items()}
+        with st.form("tradin-subscription-payment-form", clear_on_submit=False):
+            contact_email = st.text_input("البريد الإلكتروني للتواصل")
+            plan_choice = st.selectbox(
+                "الباقة",
+                options=[p["code"] for p in plan_rows],
+                format_func=lambda code: next(
+                    f'{p["name"]} · {p["price_usd"]:,.2f} USD / {p["days"]} يوم'
+                    for p in plan_rows if p["code"] == code
+                ),
+            )
+            network_choice = st.selectbox("أصل وشبكة الدفع", list(reverse_labels.keys()))
+            amount_received = st.number_input("المبلغ المحوّل بالأصل المختار", min_value=0.0, value=0.0, step=0.0001, format="%.8f")
+            transaction_hash = st.text_input("معرّف المعاملة TXID / Signature")
+            accepted_review = st.checkbox("أفهم أن الطلب يبقى قيد المراجعة ولا يتفعّل تلقائياً.")
+            submitted = st.form_submit_button("إرسال طلب الاشتراك للمراجعة", type="primary", use_container_width=True)
+
+        if submitted:
+            chosen_plan = next(p for p in plan_rows if p["code"] == plan_choice)
+            network = reverse_labels[network_choice]
+            wallet = wallets_by_network[network]
+            tx_hash = transaction_hash.strip()
+            email_ok = bool(re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", contact_email.strip()))
+            if not email_ok:
+                st.error("أدخل بريداً إلكترونياً صحيحاً للتواصل.")
+            elif amount_received <= 0:
+                st.error("أدخل المبلغ الفعلي الذي أرسلته.")
+            elif not valid_transaction_hash(network, tx_hash):
+                st.error("صيغة معرّف المعاملة لا تطابق الشبكة المختارة.")
+            elif not accepted_review:
+                st.error("يجب الموافقة على أن الدفع يحتاج إلى مراجعة يدوية.")
+            else:
+                payload = {
+                    "contact_email": contact_email.strip().lower(),
+                    "plan_code": chosen_plan["code"],
+                    "plan_days": chosen_plan["days"],
+                    "plan_price_usd": chosen_plan["price_usd"],
+                    "asset": wallet["asset"],
+                    "network": network,
+                    "wallet_address": wallet["address"],
+                    "amount_received": amount_received,
+                    "transaction_hash": tx_hash,
+                    "status": "PENDING_REVIEW",
+                }
+                saved, message = submit_subscription_request(supabase_url, supabase_anon_key, payload)
+                if saved:
+                    st.success(message)
+                    explorer = transaction_explorer_url(network, tx_hash)
+                    if explorer:
+                        st.markdown(f"[فتح المعاملة على المستكشف]({explorer})")
+                    st.caption("احتفظ بمعرّف المعاملة. ستظل حالة الطلب PENDING_REVIEW إلى أن تتم مراجعته إدارياً.")
+                else:
+                    st.error(message)
+
+    st.markdown("#### عناوين استقبال الاشتراك")
+    for wallet in DONATION_WALLETS:
+        with st.container(border=True):
+            st.markdown(f"**{wallet['title']}**")
+            st.caption(wallet["network"])
+            st.code(wallet["address"], language=None)
+            st.caption(wallet["notice"])
+            if wallet["reference_url"]:
+                st.markdown(f"[{wallet['reference_label']}]({wallet['reference_url']})")
+    st.caption("تُستخدم المحافظ نفسها التي زوّدتني بها. يجب إرسال BTC عبر Bitcoin Mainnet، وUSDT عبر شبكة التوكن المطابقة فقط. لا تُرسل SOL أو BTC إلى عنوان USDT.")
+    st.caption("لا تُخزّن هذه الواجهة مفاتيح خاصة أو عبارات استرداد، ولا تعتبر صحة شكل TXID دليلاً على وصول المال.")
+
 with about:
-    st.markdown("### Tradin Market Intel v2.2")
+    st.markdown("### Tradin Market Intel v2.3")
     st.write("منصة تحليل كمي متعددة المصادر لعرض بيانات السوق والاتجاه والزخم ومخرجات النماذج وخطط المخاطر المرشحة.")
     st.write("تصميم وتطوير: محمد مهدي «السوري».")
     st.write("الوضع السحابي يستخدم أزواج Binance Spot العامة المحددة في config.cloud.json فقط. ولا يمثل أسعار الذهب أو الفوركس لدى Tradin.")
     st.write("لا يرسل المشروع أوامر تداول. نجاح الاختبارات لا يثبت دقة التنبؤ المستقبلية ولا ربحية أي استراتيجية.")
+    st.write("واجهة 3D تفاعلية تعرض تغير السعر النسبي والزخم والتقلب المحسوب من العينات المرصودة فقط.")
     st.write("تخزين Community Cloud المحلي مؤقت، والتطبيق المجاني يدخل السكون بعد 12 ساعة من غياب الزيارات.")
     st.markdown("#### الملكية الفكرية")
     st.write("حقوق النشر محفوظة © 2026–2027 لمحمد مهدي «السوري». الاطلاع العام على المستودع لا يمنح ترخيصاً ضمنياً بالتعديل أو إعادة النشر أو الاستغلال التجاري.")
     st.write("تخضع التعديلات وإنشاء الأعمال المشتقة وإعادة التوزيع والمقاطع التجارية لموافقة خطية مسبقة من صاحب الحقوق، مع حفظ النسبة والحقوق عند منح الإذن.")
 
 st.divider()
-st.markdown("## ادعم استمرار Tradin Market Intel")
-st.write("ساهم اختيارياً في دعم صيانة المشروع وتطويره. التبرع ليس استثماراً أو شراءً ولا يمنح أي عائد أو منفعة مالية.")
-st.caption("العناوين أدناه عامة ومقصود نشرها لاستقبال التبرعات. لا توجد مفاتيح خاصة أو عبارات استرداد داخل المستودع.")
+st.markdown("## دعم المشروع")
+st.write("تبقى المساهمات التطوعية منفصلة عن الاشتراكات المدفوعة. تُعرض عناوين الدفع في تبويب الاشتراك، وتخضع طلبات الاشتراك للمراجعة اليدوية.")
+st.caption("لا توجد مفاتيح خاصة أو عبارات استرداد داخل المستودع.")
 
 for offset in range(0, len(DONATION_WALLETS), 2):
     columns = st.columns(2, gap="large")
