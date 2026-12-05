@@ -26,6 +26,8 @@ def apply_secrets() -> None:
         "DATABASE_PATH", "STALE_AFTER_SECONDS", "SIGNAL_MIN_HISTORY_SECONDS",
         "TWELVE_DATA_API_KEY", "FINNHUB_API_KEY", "TWELVE_DATA_MAX_SYMBOLS",
         "MT5_PATH", "MT5_POLL_INTERVAL_SECONDS", "RISK_FRACTION", "COST_RESERVE_FRACTION",
+        "DONATION_1_ASSET", "DONATION_1_NETWORK", "DONATION_1_ADDRESS",
+        "DONATION_2_ASSET", "DONATION_2_NETWORK", "DONATION_2_ADDRESS",
     )
     try:
         for name in names:
@@ -315,6 +317,36 @@ with about:
     st.write("الوضع السحابي يستخدم أزواج Binance Spot العامة المحددة في config.cloud.json فقط. ولا يمثل أسعار الذهب أو الفوركس لدى Tradin.")
     st.write("لا يرسل المشروع أوامر تداول. نجاح الاختبارات لا يثبت دقة التنبؤ المستقبلية ولا ربحية أي استراتيجية.")
     st.write("تخزين Community Cloud المحلي مؤقت، والتطبيق المجاني يدخل السكون بعد 12 ساعة من غياب الزيارات.")
+    st.markdown("#### الملكية الفكرية")
+    st.write("حقوق النشر محفوظة © 2026 لمحمد مهدي «السوري». الاطلاع العام على المستودع لا يمنح ترخيصاً ضمنياً بالتعديل أو إعادة النشر أو الاستغلال التجاري.")
+    st.write("تخضع التعديلات وإنشاء الأعمال المشتقة وإعادة التوزيع والمقاطع التجارية لموافقة خطية مسبقة من صاحب الحقوق، مع حفظ النسبة والحقوق عند منح الإذن.")
 
 st.divider()
-st.caption("واجهة تحليل ومراقبة فقط — لا تنفيذ صفقات آلياً، ولا ضمان للربح.")
+st.markdown("## ادعم استمرار Tradin Market Intel")
+st.write("مساهمتك اختيارية وتساعد في دعم الصيانة والتطوير والبنية التشغيلية. التبرع ليس استثماراً ولا يمنح أي عائد أو منفعة مالية.")
+wallets = [
+    ("المحفظة الرقمية الأولى", "DONATION_1"),
+    ("المحفظة الرقمية الثانية", "DONATION_2"),
+]
+wallet_columns = st.columns(2, gap="large")
+for column, (title, prefix) in zip(wallet_columns, wallets):
+    with column:
+        with st.container(border=True):
+            st.markdown(f"### {title}")
+            asset = os.getenv(f"{prefix}_ASSET", "").strip()
+            network = os.getenv(f"{prefix}_NETWORK", "").strip()
+            address = os.getenv(f"{prefix}_ADDRESS", "").strip()
+            if asset and network and address:
+                st.caption(f"الأصل الرقمي: {asset} · الشبكة: {network}")
+                st.code(address, language=None)
+            else:
+                st.info("العنوان الرسمي قيد الإضافة. لا ترسل أي أصول إلى هذا القسم حالياً.")
+                st.caption("سيظهر الأصل والشبكة والعنوان بعد اعتماد البيانات والتحقق منها.")
+st.caption("تحقق دائماً من تطابق الأصل والشبكة مع محفظتك قبل الإرسال. التحويلات الرقمية نهائية عادةً، ولا يمكن ضمان استرداد التحويل المرسل إلى شبكة أو عنوان خاطئ.")
+
+st.divider()
+st.markdown("## حقوق النشر والاستخدام والتعديل")
+st.write("© 2026 محمد مهدي «السوري» — جميع الحقوق محفوظة.")
+st.write("يجوز الاطلاع على المشروع واستخدام واجهته العامة. لا يُمنح بموجب هذا الإتاحة ترخيص لنسخ الشيفرة أو تعديلها أو إنشاء نسخ مشتقة أو إعادة توزيعها أو بيعها أو تقديمها كخدمة تجارية.")
+st.write("أي تعديل أو إعادة نشر أو استخدام تجاري يتطلب موافقة خطية مسبقة. عند منح الإذن، يجب إبقاء إشعار حقوق النشر ونسبة التصميم والتطوير لصاحب الحقوق.")
+st.caption("Tradin Market Intel · واجهة تحليل ومراقبة فقط · لا تنفيذ صفقات آلياً ولا ضمان للربح.")
