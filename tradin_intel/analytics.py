@@ -6,6 +6,7 @@ import time
 from collections import defaultdict, deque
 
 from .models import Tick
+from .quality import get_data_quality_score
 
 
 def _return_bps(history: deque[Tick], now: float, window_seconds: float) -> float | None:
@@ -286,7 +287,7 @@ class SignalEngine:
             "price_divergence_bps": divergence_bps,
             "spread_bps": spread_bps,
         }
-        return {
+        result = {
             "symbol": symbol,
             "asset_class": cfg.get("asset_class", "unknown"),
             "updated_ts": now,
@@ -319,3 +320,8 @@ class SignalEngine:
             "sources": source_details,
             "interpretation": "مؤشر اتجاهي؛ لا يمثل احتمال ربح قبل تدريب نموذج معاير واختباره خارج العينة.",
         }
+        quality = get_data_quality_score(result, self.stale_after, self.minimum_history)
+        result["data_quality_score"] = quality["score"]
+        result["data_quality_status"] = quality["status"]
+        result["data_quality_components"] = quality["components"]
+        return result
