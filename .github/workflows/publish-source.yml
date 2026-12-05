@@ -1,77 +1,54 @@
-name: Publish source tree and validate
+name: CI
 
 on:
   push:
     branches:
+      - main
       - release/v2.2-public-app
+  pull_request:
+    branches:
+      - main
 
 permissions:
-  contents: write
-
-concurrency:
-  group: source-publish-v2-2
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  publish-and-test:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      CLOUD_MODE: "0"
+      AUTO_START_ENGINE: "0"
+      ENABLE_MT5: "0"
     steps:
-      - name: Check out release branch
+      - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-          fetch-depth: 0
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Expand verified source archive into repository
-        shell: bash
-        run: |
-          set -euo pipefail
-          marker=".source-published-v2.2"
-          if [[ ! -f "$marker" ]]; then
-            archive="tradin_market_intel_v2_1_reviewed.zip"
-            test -s "$archive"
-            unzip -t "$archive"
-            tmp="$(mktemp -d)"
-            unzip -q "$archive" -d "$tmp"
-            src="$tmp/tradin_market_intel"
-            test -f "$src/dashboard.py"
-            test -f "$src/tradin_intel/engine.py"
-            test -f "$src/tradin_intel/trade_plan.py"
-            cp -a "$src"/. .
-            rm -f tradin_market_intel_v2_1.zip tradin_market_intel_v2_1_reviewed.zip
-            printf '%s\n' "Expanded from reviewed archive c7c6833eec66a2e1bc5c02026aea5437bc9c57fe" > "$marker"
-            rm -rf "$tmp"
-          fi
-
-      - name: Install project and test dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
-
       - name: Run automated tests
         run: python -m pytest -q
-
-      - name: Compile all Python modules
+      - name: Compile Python modules
         run: python -m compileall -q .
-
-      - name: Commit expanded source tree
+      - name: Smoke-test Streamlit dashboard
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No source changes to commit."
-          else
-            git commit -m "Publish v2.2 source tree from reviewed archive"
-            git push origin "HEAD:${{ github.ref_name }}"
-          fi
+          streamlit run dashboard.py --server.headless true --server.port 8765 > /tmp/tradin-streamlit.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8765/_stcore/health >/dev/null; then
+              echo "Streamlit dashboard health endpoint is responding."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/tradin-streamlit.log
+          echo "Streamlit dashboard did not become healthy."
+          exit 1

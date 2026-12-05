@@ -1,32 +1,18 @@
-Tradin Market Intel v2.1 - Verification Report
+Tradin Market Intel v2.2 — Test Summary
 Date: 2026-12-05
 
-Local software verification:
-- python -m pytest -q: 19/19 passed.
-- python -m unittest discover -s tests -v: 19/19 passed.
-- python -m compileall -q .: passed.
-- CLI help checks for backtest.py, train_ai.py and live_check.py: passed.
-- Synthetic model-training pipeline: exercised; this validates plumbing only, not market predictability.
-- Trade-plan tests validate lot sizing against a mocked MetaTrader5 API only.
-- Consensus tests validate that neutral or single-source data cannot masquerade as multi-source confirmation.
-- Freshness tests validate that a candidate expires after 3 seconds and is rejected when stale.
+Local validation after core hardening:
+- pytest: 27 passed
+- compileall: passed
+- Added fail-closed tests for disabled broker trading permission, stale account context,
+  failed or missing MT5 position/order queries, invalid model probabilities, and
+  contiguous versus sparse one-second volatility sampling.
 
-Live connectivity smoke test in this runtime (5 seconds):
-- Binance: FAILED before WebSocket handshake; DNS resolution error (Temporary failure in name resolution).
-- Twelve Data: NOT_CONFIGURED; no user API key present.
-- Finnhub: NOT_CONFIGURED; no user API key present.
-- Tradin MT5: DISABLED in this runtime; no logged-in Windows MT5 Desktop terminal or user account session is connected.
+CI:
+- GitHub Actions Python 3.11 test and compile job passed for the source hardening commit.
+- Dashboard smoke test is being added to the CI workflow.
 
-Not verified:
-- Any live quote from Tradin.
-- Live provider agreement or feed latency on the user's network.
-- Real execution slippage, fills, spreads, commissions, swaps, margin or stop-out calculations.
-- Model accuracy on actual historical/live market data.
-- Real account lot size. Production lot sizing requires local MT5 account_info, symbol_info, order_calc_profit and order_calc_margin.
-
-Safety and semantics:
-- No order_send call exists; this package does not place trades.
-- BUY/SELL candidates require a fresh Tradin MT5 quote, two directional provider groups, adequate agreement, a per-symbol approved model, and MT5 account/symbol context.
-- Model probability means calibrated class probability for net direction at the forecast horizon; it is not probability of trade profit.
-- Holding horizon is a maximum time stop, not an exact guaranteed duration.
-- Quantum computing is not used. The current AI method is calibrated HistGradientBoosting trained per symbol/horizon.
+Not tested:
+- Live Tradin or MetaTrader 5 terminal/account connection.
+- Real order execution (not implemented; no order_send call).
+- Live profitability, future predictive accuracy, commissions, slippage, or a 24/7 host.
