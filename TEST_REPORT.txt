@@ -1,10 +1,10 @@
 Tradin | المالية — Tradin Finance v2.4
 Date: 2026-12-05
 Branch: main
-Verified commit: 91d9e11627cdde0fad6e7b4baab8569945a154db
+Verified commit: 29e2f2b021834c64fbc630c61db7b877ea9665a1
 
 GitHub Actions / Python 3.11:
-- pytest: 57 passed in 2.51s
+- pytest: 57 passed in 3.47s
 - compileall: passed
 - Streamlit dashboard AppTest: passed; dashboard script rendered without external secrets or auto-starting the engine.
 - Streamlit dashboard smoke test: passed; local CI health endpoint responded.
