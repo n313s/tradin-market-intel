@@ -183,7 +183,7 @@ live_quotes = [
 freshest_quote_age_ms = min(
     (float(x["quote_age_ms"]) for x in live_quotes), default=None
 )
-connected = sum(str(x.get("status", "")).upper() in {"CONNECTED", "RUNNING", "OK"} for x in health)
+connected = sum(str(x.get("status", "")).upper() in {"CONNECTED", "CONNECTED_REST_POLL", "RUNNING", "OK"} for x in health)
 failed = sum(str(x.get("status", "")).upper() in {"ERROR", "FAILED", "DISCONNECTED"} for x in health)
 metrics = st.columns(4)
 metrics[0].metric("الأدوات", len(signals))
@@ -242,9 +242,9 @@ with detail:
         a, b, c, d = st.columns(4)
         a.metric("العائد 30ث", fmt(features.get("return_30s_bps"), 2, " bps"))
         b.metric("العائد 180ث", fmt(features.get("return_180s_bps"), 2, " bps"))
-        c.metric("RSI 14 (عينات 1ث)", fmt(features.get("rsi_14"), 1))
+        c.metric("RSI 14 (عينة سعر)", fmt(features.get("rsi_14"), 1))
         d.metric("تقلب 60ث", fmt(features.get("volatility_60s_bps"), 3, " bps"))
-        st.caption("المؤشرات القصيرة الحالية محسوبة من عينات الأسعار المستلمة كل ثانية تقريباً؛ وليست RSI على شموع 1 دقيقة أو إشارة تداول مؤكدة.")
+        st.caption("RSI 14 وفرق EMA محسوبان على عينات السعر الواردة، لا على شموع 1 دقيقة. تقلب 60 ثانية لا يظهر إلا عند توافر تغطية زمنية كافية. هذه مؤشرات وصفية وليست إشارة مؤكدة.")
         sample = [row for row in ticks if row.get("symbol") == selected and row.get("price") is not None]
         if sample:
             chart = pd.DataFrame(sample)
