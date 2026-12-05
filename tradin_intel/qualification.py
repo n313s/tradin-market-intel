@@ -92,6 +92,20 @@ def _macd(values: list[float]) -> tuple[float | None, float | None, float | None
     return line, signal, histogram if previous_histogram is not None else None
 
 
+def _entry_direction(rows: list[dict]) -> str | None:
+    closes = [x["close"] for x in rows]
+    ema20 = _ema(closes, 20)
+    ema20_previous = _ema(closes[:-1], 20) if len(closes) > 20 else None
+    macd, signal, _ = _macd(closes)
+    if None in (ema20, ema20_previous, macd, signal):
+        return None
+    if closes[-1] > ema20 and ema20 > ema20_previous and macd > signal:
+        return "BUY"
+    if closes[-1] < ema20 and ema20 < ema20_previous and macd < signal:
+        return "SELL"
+    return None
+
+
 def _trend(rows: list[dict]) -> tuple[str | None, dict]:
     closes = [x["close"] for x in rows]
     ema50 = _ema(closes, 50)
@@ -167,7 +181,8 @@ def evaluate_closed_candle_qualification(
     else:
         primary_direction, indicators = _trend(primary)
         higher_direction, higher_indicators = _trend(higher)
-        lower_direction, lower_indicators = _trend(lower)
+        lower_direction = _entry_direction(lower)
+        lower_indicators = {"entry_direction": lower_direction}
         indicators["higher_timeframe"] = higher_indicators
         indicators["lower_timeframe"] = lower_indicators
         if primary_direction is None:
