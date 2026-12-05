@@ -20,6 +20,7 @@ from tradin_intel.donations import DONATION_WALLETS
 from tradin_intel.trade_plan import is_trade_plan_fresh
 from tradin_intel.visuals import build_3d_market_frame
 from tradin_intel.permissions import check_permission
+from tradin_intel.quality import format_price_ar
 from tradin_intel.subscriptions import (
     submit_subscription_request,
     transaction_explorer_url,
@@ -124,11 +125,7 @@ def read_database(db_path: Path):
 
 
 def fmt(value, digits=2, suffix=""):
-    try:
-        number = float(value)
-        return "—" if pd.isna(number) else f"{number:,.{digits}f}{suffix}"
-    except (TypeError, ValueError):
-        return "—"
+    return format_price_ar(value, suffix.strip(), digits)
 
 
 def signal_text(value):
@@ -144,6 +141,8 @@ def signal_text(value):
         "SINGLE_SOURCE_BEARISH": "ضغط بيعي — مصدر واحد",
         "NEUTRAL_OR_MIXED": "محايد أو متباين",
         "NEUTRAL": "محايد",
+        "WAIT": "⏱ انتظار (WAIT)",
+        "NO_TRADE": "⏱ انتظار (WAIT)",
     }.get(str(value), str(value or "غير معروف").replace("_", " "))
 
 
@@ -301,6 +300,10 @@ with detail:
             c.metric("توافق المصادر", fmt(x.get("agreement_index") if has_live_quote else None, 1, "%"))
             d.metric("مؤشر الاقتناع", fmt(x.get("conviction_index") if has_live_quote else None, 1, " / 100"))
             st.metric("جودة البيانات", fmt(x.get("data_quality_score"), 1, " / 100"), delta=x.get("data_quality_status"))
+            updated_value = x.get("updated_ts")
+            if updated_value:
+                updated_text = pd.to_datetime(updated_value, unit="s", utc=True).strftime("%Y-%m-%d %H:%M:%S UTC")
+                st.caption(f"آخر تحديث للبيانات: {updated_text} · المصدر المرجعي: {x.get('reference_source') or 'غير متاح'}")
             features = x.get("features") or {}
             a, b, c, d = st.columns(4)
             a.metric("العائد 30ث", fmt(features.get("return_30s_bps"), 2, " bps"))
@@ -415,6 +418,7 @@ with market3d:
         st.info("تظهر بيانات الرسم عند وصول أسعار حقيقية من مصدر موصل.")
 with sources:
     st.markdown('<div class="section">صحة اتصالات مزودي البيانات</div>', unsafe_allow_html=True)
+    st.caption("تُعرض حالة المصدر وعمر آخر سعر. بيانات Binance Spot العامة ليست ترخيصاً تلقائياً لإعادة التوزيع التجاري؛ حالة الترخيص ووقت التأخير يجب تأكيدهما من عقد كل مزود قبل إتاحة البيانات للمشتركين.")
     if health:
         frame = pd.DataFrame(health)
         if "updated_ts" in frame:
