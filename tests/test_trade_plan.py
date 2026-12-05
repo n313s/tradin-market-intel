@@ -117,6 +117,30 @@ class TradePlanTests(unittest.TestCase):
         self.assertEqual(plan["status"], "WAIT")
         self.assertIn("NO_APPROVED_HORIZON_MODEL", plan["reason"])
 
+    def test_non_finite_account_equity_is_rejected(self):
+        context = {**self.context, "account": {**self.context["account"], "equity": float("nan")}}
+        plan = build_trade_plan(self.snapshot, self.predictions, context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("INVALID_ACCOUNT_EQUITY", plan["reason"])
+
+    def test_invalid_volume_step_is_rejected(self):
+        context = {
+            **self.context,
+            "symbols": {"EURUSD": {**self.context["symbols"]["EURUSD"], "volume_step": 0}},
+        }
+        plan = build_trade_plan(self.snapshot, self.predictions, context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("BROKER_VOLUME_SPEC", plan["reason"])
+
+    def test_nan_cost_reserve_is_rejected(self):
+        plan = build_trade_plan(self.snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0},
+                                cost_reserve_fraction=float("nan"))
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("INVALID_COST_RESERVE", plan["reason"])
+
     def test_one_directional_source_fails_closed(self):
         snapshot = {**self.snapshot, "directional_groups": 1}
         plan = build_trade_plan(snapshot, self.predictions, self.context,

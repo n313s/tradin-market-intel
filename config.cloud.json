@@ -1,0 +1,10 @@
+{
+  "source_priority": ["binance"],
+  "symbols": [
+    {"canonical": "BTCUSDT", "asset_class": "crypto", "binance": "btcusdt", "compare_prices": false, "max_spread_bps": 20.0, "min_stop_bps": 10.0},
+    {"canonical": "ETHUSDT", "asset_class": "crypto", "binance": "ethusdt", "compare_prices": false, "max_spread_bps": 20.0, "min_stop_bps": 10.0},
+    {"canonical": "SOLUSDT", "asset_class": "crypto", "binance": "solusdt", "compare_prices": false, "max_spread_bps": 20.0, "min_stop_bps": 10.0}
+  ],
+  "source_weights": {"binance": 1.0},
+  "source_groups": {"binance": "exchange_binance"}
+}
