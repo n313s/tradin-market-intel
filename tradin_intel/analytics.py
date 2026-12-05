@@ -21,13 +21,33 @@ def _return_bps(history: deque[Tick], now: float, window_seconds: float) -> floa
 
 
 def _second_bars(history: deque[Tick], now: float, lookback: int = 240) -> list[float]:
-    """One last-observation price per UTC/local epoch second; no synthetic future ticks."""
+    """One last-observation price per epoch second; no synthetic future ticks."""
     cutoff = int(now) - lookback
     buckets: dict[int, float] = {}
     for tick in history:
         if tick.received_ts >= cutoff and tick.price is not None and tick.price > 0:
             buckets[int(tick.received_ts)] = tick.price
     return [buckets[k] for k in sorted(buckets)]
+
+
+def _one_second_returns(history: deque[Tick], now: float, window_seconds: int = 60) -> list[float]:
+    """Return log returns only for adjacent epoch-second buckets.
+
+    A multi-second gap is never treated as a one-second return; this avoids
+    understating volatility when the feed is sparse or temporarily interrupted.
+    """
+    cutoff = int(now) - int(window_seconds)
+    buckets: dict[int, float] = {}
+    for tick in history:
+        if tick.received_ts >= cutoff and tick.price is not None and tick.price > 0:
+            buckets[int(tick.received_ts)] = float(tick.price)
+    returns = []
+    for second in sorted(buckets):
+        previous = buckets.get(second - 1)
+        current = buckets[second]
+        if previous is not None and previous > 0 and current > 0:
+            returns.append(math.log(current / previous) * 10_000.0)
+    return returns
 
 
 def _ema(values: list[float], period: int) -> float | None:
@@ -68,9 +88,10 @@ def _source_features(history: deque[Tick], now: float) -> dict:
     ema36 = _ema(bars[-180:], 36)
     ema_gap = ((ema12 / ema36) - 1.0) * 10_000.0 if ema12 and ema36 and ema36 > 0 else None
     rsi = _rsi(bars[-60:], 14)
-    returns = [math.log(bars[i] / bars[i - 1]) * 10_000.0
-               for i in range(1, len(bars)) if bars[i - 1] > 0 and bars[i] > 0]
-    volatility = statistics.pstdev(returns[-60:]) if len(returns) >= 3 else None
+    # Require at least 30 genuinely adjacent one-second returns in the last
+    # minute. Sparse observations do not produce a misleading volatility value.
+    returns = _one_second_returns(history, now, window_seconds=60)
+    volatility = statistics.pstdev(returns[-60:]) if len(returns) >= 30 else None
     latest = history[-1] if history else None
     imbalance = None
     if latest and latest.bid_size is not None and latest.ask_size is not None:
@@ -78,7 +99,6 @@ def _source_features(history: deque[Tick], now: float) -> dict:
         if denom > 0:
             imbalance = (latest.bid_size - latest.ask_size) / denom
 
-    # Components are clipped to prevent an outlier from dominating the composite score.
     score = 100.0 * (
         0.30 * _tanh_scaled(r30, 8.0)
         + 0.30 * _tanh_scaled(r180, 22.0)
@@ -163,8 +183,6 @@ class SignalEngine:
                 "effective_weight": round(effective_weight, 3),
             })
 
-        # One representative feed per configured vendor/group prevents duplicate feeds
-        # from the same group from manufacturing artificial consensus.
         group_best = {}
         for candidate in candidates:
             source, group = candidate[0], candidate[1]
@@ -181,9 +199,6 @@ class SignalEngine:
                  if total_weight else 0.0)
         direction = 1 if score > 0 else (-1 if score < 0 else 0)
         directional = [c for c in representatives if abs(c[3]["momentum_score"]) >= 5]
-        # Consensus is measured against ALL live provider-group weight. Neutral feeds
-        # must not disappear from the denominator and accidentally make one directional
-        # provider look like unanimous confirmation.
         aligned = [c for c in directional
                    if direction and ((c[3]["momentum_score"] > 0) == (direction > 0))]
         directional_weight = sum(c[4] for c in directional)
@@ -287,6 +302,7 @@ class SignalEngine:
             "spread": spread,
             "spread_bps": round(spread_bps, 4) if spread_bps is not None else None,
             "quote_age_ms": round(chosen[5] * 1000) if chosen else None,
+            "quote_event_age_ms": round(quote_event_age_ms) if quote_event_age_ms is not None else None,
             "price_divergence_bps": round(divergence_bps, 2) if divergence_bps is not None else None,
             "return_30s_bps": round(features["return_30s_bps"], 3) if features["return_30s_bps"] is not None else None,
             "return_180s_bps": round(features["return_180s_bps"], 3) if features["return_180s_bps"] is not None else None,
