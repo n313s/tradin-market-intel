@@ -29,6 +29,13 @@
 - compileall: passed.
 - Streamlit smoke test: passed؛ استجاب مسار الصحة المحلي أثناء تشغيل التطبيق في بيئة GitHub Actions.
 
+بعد إضافة محافظ التبرع واختبارات التحقق البنيوي:
+- GitHub Actions run #28 على commit `b73c2a2b68ca05265f2b19ce48057b03bb16017b` — **success**.
+- Pytest: **34 passed in 2.09s**.
+- `python -m compileall -q .`: passed.
+- Streamlit dashboard health endpoint: responding.
+- [سجل التشغيل](https://github.com/n313s/tradin-market-intel/actions/runs/47566072284).
+
 هذه الاختبارات تتحقق من الوظائف البرمجية وتشغيل خادم Streamlit محلياً في بيئة CI. لا تعادل اتصالاً حياً بمزود الأسعار أو حساب MT5 أو تحققاً بصرياً من تطبيق Community Cloud.
 
 ## حدود وضع السحابة
