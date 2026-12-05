@@ -41,13 +41,15 @@ def submit_subscription_request(
     timeout: float = 12.0,
     access_token: str | None = None,
 ) -> tuple[bool, str]:
-    """Insert a payment request through a Supabase anon key with INSERT-only RLS.
+    """Insert a payment request using the public API key and the user's JWT.
 
-    Public callers must not receive SELECT/UPDATE privileges. Subscription
-    activation remains an admin review step after on-chain verification.
+    RLS binds the request to auth.uid(). Client roles cannot read or activate
+    requests; subscription activation remains an admin review step.
     """
     if not supabase_url or not anon_key:
         return False, "لم يتم إعداد قاعدة بيانات الطلبات الدائمة."
+    if not access_token:
+        return False, "يجب تسجيل الدخول قبل إرسال طلب الاشتراك."
     endpoint = supabase_url.rstrip("/") + "/rest/v1/subscription_requests"
     request = Request(
         endpoint,
