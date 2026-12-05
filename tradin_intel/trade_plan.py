@@ -41,7 +41,6 @@ def _wait(reason: str, diagnostics: dict | None = None) -> dict:
     }
 
 
-
 def is_trade_plan_fresh(plan: dict[str, Any], snapshot_updated_ts: float | None,
                         now: float | None = None, max_age_seconds: float = 3.0) -> bool:
     """Fail closed when a cached candidate outlives its quote or expiry window."""
@@ -57,6 +56,7 @@ def is_trade_plan_fresh(plan: dict[str, Any], snapshot_updated_ts: float | None,
     return (generated <= now + 0.5 and expires >= now
             and 0.0 <= now - snapshot_ts <= max_age_seconds
             and 0.0 <= now - generated <= max_age_seconds)
+
 
 def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, Any]],
                      broker_context: dict[str, Any] | None, symbol_cfg: dict[str, Any],
@@ -129,7 +129,16 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
 
     if not broker_context or not broker_context.get("account") or not broker_context.get("symbols", {}).get(snapshot["symbol"]):
         return _wait("MT5_ACCOUNT_OR_SYMBOL_SPEC_UNAVAILABLE: exact lot sizing is disabled.", diagnostics)
+    captured_ts = broker_context.get("captured_ts")
+    try:
+        context_age = time.time() - float(captured_ts)
+    except (TypeError, ValueError):
+        return _wait("MT5_CONTEXT_TIMESTAMP_UNAVAILABLE.", diagnostics)
+    if context_age < -0.5 or context_age > 3.0:
+        return _wait("MT5_ACCOUNT_OR_SYMBOL_CONTEXT_STALE.", {**diagnostics, "context_age_seconds": round(context_age, 3)})
     account = broker_context["account"]
+    if account.get("trade_allowed") is not True:
+        return _wait("BROKER_TRADING_DISABLED_OR_UNVERIFIED.", diagnostics)
     spec = broker_context["symbols"][snapshot["symbol"]]
     equity = float(account.get("equity", 0) or 0)
     free_margin = float(account.get("free_margin", 0) or 0)
@@ -139,16 +148,16 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     volatility = snapshot.get("volatility_60s_bps")
     if volatility is None or not math.isfinite(float(volatility)) or float(volatility) <= 0:
         return _wait("VOLATILITY_ESTIMATE_UNAVAILABLE.", diagnostics)
-    # Short-horizon stop distance based on measured one-second return volatility;
-    # capped to avoid oversized stops during feed glitches or extreme spikes.
     min_stop_bps = float(symbol_cfg.get("min_stop_bps", 2.0 if symbol_cfg.get("asset_class") == "forex" else 8.0))
     stop_bps = max(min_stop_bps, 2.0 * float(volatility) * math.sqrt(horizon), 2.2 * spread_bps)
     max_stop_bps = float(symbol_cfg.get("max_stop_bps", 250.0 if symbol_cfg.get("asset_class") == "crypto" else 120.0))
     if stop_bps > max_stop_bps:
         return _wait("VOLATILITY_TOO_HIGH_FOR_CONFIGURED_STOP_LIMIT.", diagnostics)
 
-    trade_mode = int(spec.get("trade_mode", 4))
-    # MetaTrader 5: 0 disabled, 1 long-only, 2 short-only, 3 close-only, 4 full.
+    raw_trade_mode = spec.get("trade_mode")
+    if raw_trade_mode is None:
+        return _wait("BROKER_SYMBOL_TRADE_MODE_UNAVAILABLE.", diagnostics)
+    trade_mode = int(raw_trade_mode)
     if direction == "BUY" and trade_mode in (0, 2, 3):
         return _wait("BROKER_SYMBOL_MODE_DOES_NOT_ALLOW_BUY.", diagnostics)
     if direction == "SELL" and trade_mode in (0, 1, 3):
@@ -175,17 +184,20 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     try:
         import MetaTrader5 as mt5
         order_type = mt5.ORDER_TYPE_BUY if direction == "BUY" else mt5.ORDER_TYPE_SELL
-        # Do not create a second same-symbol exposure automatically; require manual review first.
         positions_get = getattr(mt5, "positions_get", None)
         orders_get = getattr(mt5, "orders_get", None)
-        if callable(positions_get):
-            current_positions = positions_get(symbol=symbol_name)
-            if current_positions:
-                return _wait("EXISTING_POSITION_REQUIRES_MANUAL_REVIEW.", diagnostics)
-        if callable(orders_get):
-            pending_orders = orders_get(symbol=symbol_name)
-            if pending_orders:
-                return _wait("EXISTING_PENDING_ORDER_REQUIRES_MANUAL_REVIEW.", diagnostics)
+        if not callable(positions_get) or not callable(orders_get):
+            return _wait("BROKER_EXPOSURE_CHECK_UNAVAILABLE.", diagnostics)
+        current_positions = positions_get(symbol=symbol_name)
+        if current_positions is None:
+            return _wait(f"BROKER_POSITION_QUERY_FAILED: {mt5.last_error()}", diagnostics)
+        if current_positions:
+            return _wait("EXISTING_POSITION_REQUIRES_MANUAL_REVIEW.", diagnostics)
+        pending_orders = orders_get(symbol=symbol_name)
+        if pending_orders is None:
+            return _wait(f"BROKER_ORDER_QUERY_FAILED: {mt5.last_error()}", diagnostics)
+        if pending_orders:
+            return _wait("EXISTING_PENDING_ORDER_REQUIRES_MANUAL_REVIEW.", diagnostics)
         one_lot_loss = mt5.order_calc_profit(order_type, symbol_name, 1.0, entry, stop)
         if one_lot_loss is None or float(one_lot_loss) >= 0:
             return _wait(f"MT5_ORDER_CALC_PROFIT_FAILED: {mt5.last_error()}", diagnostics)
@@ -221,7 +233,6 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
     return {
         "status": "CANDIDATE", "action": direction, "reason": "All configured data, model, spread and risk gates passed.",
         "direction": direction, "order_type": "MARKET", "trade_style": "SCALP",
-        # This is a maximum model horizon/time stop, not a guaranteed trade duration.
         "holding_seconds": horizon, "time_stop_seconds": horizon,
         "generated_ts": generated_ts, "expires_at": generated_ts + 3.0,
         "prediction_target": "NET_DIRECTION_AT_HORIZON_NOT_TRADE_WIN_PROBABILITY",
