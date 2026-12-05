@@ -17,6 +17,12 @@ create table if not exists public.subscription_requests (
         'BNB Smart Chain BEP-20',
         'Solana SPL'
     )),
+    check (
+        (asset = 'BTC' and network = 'Bitcoin Mainnet')
+        or (asset = 'USDT' and network in (
+            'Ethereum ERC-20', 'BNB Smart Chain BEP-20', 'Solana SPL'
+        ))
+    ),
     wallet_address text not null,
     amount_received numeric(30,12) not null check (amount_received > 0),
     transaction_hash text not null check (length(transaction_hash) between 64 and 100),
@@ -49,3 +55,8 @@ create policy "public_submit_subscription_requests"
 
 -- Deliberately do not create public SELECT, UPDATE, or DELETE policies.
 -- Review and activate requests only from the Supabase dashboard as an admin.
+
+-- Grant only the INSERT privilege to the public anonymous role.
+-- RLS still enforces PENDING_REVIEW-only submissions.
+revoke all on table public.subscription_requests from anon, authenticated, public;
+grant insert on table public.subscription_requests to anon;
