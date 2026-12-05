@@ -535,7 +535,8 @@ with subscription:
             network = reverse_labels[network_choice]
             wallet = wallets_by_network[network]
             tx_hash = transaction_hash.strip()
-            email_ok = bool(re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", contact_email.strip()))
+            email_value = contact_email.strip()
+            email_ok = "@" in email_value and "." in email_value.rsplit("@", 1)[-1] and " " not in email_value
             if not email_ok:
                 st.error("أدخل بريداً إلكترونياً صحيحاً للتواصل.")
             elif amount_received <= 0:
