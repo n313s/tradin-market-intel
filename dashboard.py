@@ -19,6 +19,7 @@ from tradin_intel.config import ROOT, env_settings
 from tradin_intel.donations import DONATION_WALLETS
 from tradin_intel.trade_plan import is_trade_plan_fresh
 from tradin_intel.visuals import build_3d_market_frame
+from tradin_intel.permissions import check_permission
 from tradin_intel.subscriptions import (
     submit_subscription_request,
     transaction_explorer_url,
@@ -32,7 +33,7 @@ from tradin_intel.supabase_auth import (
 )
 
 LOG = logging.getLogger("tradin-dashboard")
-st.set_page_config(page_title="Tradin Market Intel", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Tradin | المالية — Tradin Finance", page_icon="📊", layout="wide")
 
 
 def apply_secrets() -> None:
@@ -127,47 +128,30 @@ def signal_text(value):
 st.markdown(
     """
     <style>
-      @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
-      html, body, [class*="css"], .stApp {font-family:'IBM Plex Sans Arabic',sans-serif;}
-      .stApp, section[data-testid="stSidebar"], .block-container {direction:rtl;text-align:right;}
-      .stApp {background:radial-gradient(circle at 12% 0%,rgba(14,165,233,.13),transparent 28%),radial-gradient(circle at 88% 12%,rgba(124,58,237,.16),transparent 30%),linear-gradient(145deg,#070d18 0%,#0c1728 48%,#09111f 100%);}
-      section[data-testid="stSidebar"] {background:linear-gradient(180deg,#0b1628,#101c30);border-left:1px solid rgba(148,163,184,.16);}
-      .block-container {max-width:1600px;padding-top:1.15rem;padding-bottom:2.5rem;}
-      .hero-3d {position:relative;display:grid;grid-template-columns:minmax(0,1.65fr) minmax(190px,.75fr);align-items:center;gap:18px;overflow:hidden;direction:rtl;border:1px solid rgba(125,211,252,.22);border-radius:24px;padding:25px 30px;margin-bottom:18px;background:linear-gradient(115deg,rgba(10,31,51,.97),rgba(20,29,58,.93) 58%,rgba(30,25,65,.9));box-shadow:0 22px 65px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.08);perspective:1100px;}
-      .hero-3d:after {content:"";position:absolute;inset:auto -8% -90% -8%;height:180%;background:radial-gradient(ellipse,rgba(34,211,238,.12),transparent 62%);pointer-events:none;}
-      .hero-copy {position:relative;z-index:2;}
-      .hero-kicker {color:#67e8f9;font-size:.72rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;}
-      .hero-3d h1 {color:#f5fbff;font-size:clamp(1.6rem,3.2vw,2.35rem);font-weight:700;margin:.35rem 0 .5rem;letter-spacing:-.035em;}
-      .hero-3d p {color:#b6c9dd;font-size:.95rem;max-width:780px;line-height:1.8;margin:0;}
-      .hero-pills {display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}
-      .hero-pill {padding:6px 11px;border-radius:999px;border:1px solid rgba(148,190,220,.24);background:rgba(7,18,34,.45);color:#d3e6f7;font-size:.72rem;}
-      .hero-stage {height:180px;position:relative;z-index:2;display:grid;place-items:center;transform-style:preserve-3d;}
-      .hero-core {width:92px;height:92px;border-radius:50%;display:grid;place-items:center;color:#e0fbff;font-size:1.3rem;font-weight:700;letter-spacing:.08em;background:radial-gradient(circle at 32% 26%,#c4f1ff 0%,#38bdf8 13%,#155e9b 38%,#111a48 72%);box-shadow:0 0 32px rgba(56,189,248,.42),inset -12px -12px 25px rgba(2,6,23,.62),inset 8px 8px 20px rgba(255,255,255,.2);transform:translateZ(35px);animation:core-float 6s ease-in-out infinite;}
-      .hero-ring {position:absolute;width:166px;height:62px;border:1px solid rgba(103,232,249,.55);border-radius:50%;transform:rotateX(68deg) rotateZ(-24deg);box-shadow:0 0 14px rgba(34,211,238,.12);}
-      .hero-ring.ring-two {width:194px;height:80px;border-color:rgba(167,139,250,.55);transform:rotateX(68deg) rotateZ(48deg);animation:ring-turn 16s linear infinite;}
-      .hero-ring.ring-three {width:142px;height:140px;border-color:rgba(125,211,252,.25);transform:rotateY(70deg) rotateZ(15deg);}
-      .hero-spark {position:absolute;width:9px;height:9px;border-radius:50%;background:#a5f3fc;box-shadow:0 0 20px #22d3ee;transform:translate(70px,-42px) translateZ(70px);}
-      @keyframes core-float {0%,100%{transform:translate3d(0,2px,35px)}50%{transform:translate3d(0,-8px,48px)}}
-      @keyframes ring-turn {to{transform:rotateX(68deg) rotateZ(408deg)}}
-      .section {color:#e8f2ff;font-size:1.08rem;font-weight:700;margin:.55rem 0 .75rem;}
-      div[data-testid="stMetric"] {background:linear-gradient(145deg,rgba(22,43,67,.94),rgba(12,25,42,.94));border:1px solid rgba(125,211,252,.16);border-radius:16px;padding:14px 16px;box-shadow:0 12px 30px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.045);transform:perspective(900px) rotateX(2deg);transition:transform .22s ease,box-shadow .22s ease;}
-      div[data-testid="stMetric"]:hover {transform:perspective(900px) rotateX(0deg) translateY(-4px);box-shadow:0 18px 35px rgba(0,0,0,.28),0 0 22px rgba(56,189,248,.08);}
-      div[data-testid="stMetricLabel"] {color:#a7bdd3;}
-      div[data-testid="stMetricValue"] {color:#f2faff;}
-      .stTabs [data-baseweb="tab-list"] {gap:7px;border-bottom:1px solid rgba(148,163,184,.15);}
-      .stTabs [data-baseweb="tab"] {height:45px;padding:0 16px;border-radius:12px 12px 0 0;background:rgba(18,36,57,.62);color:#c3d4e6;}
-      .stTabs [aria-selected="true"] {background:linear-gradient(135deg,rgba(14,165,233,.18),rgba(124,58,237,.15));color:#e8faff;border-bottom:2px solid #38bdf8;}
-      div[data-testid="stDataFrame"] {border:1px solid rgba(148,163,184,.17);border-radius:14px;overflow:hidden;}
-      .stButton>button,.stDownloadButton>button {border-radius:11px;border:1px solid rgba(56,189,248,.34);background:linear-gradient(120deg,rgba(14,165,233,.2),rgba(99,102,241,.18));color:#e4f7ff;}
-      .stButton>button:hover,.stDownloadButton>button:hover {border-color:#67e8f9;color:#fff;box-shadow:0 0 20px rgba(34,211,238,.12);}
-      .sub-card {height:100%;padding:18px;border:1px solid rgba(125,211,252,.18);border-radius:17px;background:linear-gradient(145deg,rgba(20,42,65,.9),rgba(12,24,41,.94));box-shadow:0 12px 32px rgba(0,0,0,.2);}
-      .sub-card h3 {color:#e9f8ff;margin:0 0 9px;font-size:1.02rem;}
-      .sub-price {color:#67e8f9;font-size:1.45rem;font-weight:700;margin:8px 0;}
-      .sub-muted {color:#a9bfd3;font-size:.82rem;line-height:1.7;}
-      .micro-label {color:#67e8f9;font-weight:700;font-size:.72rem;letter-spacing:.1em;}
-      footer {visibility:hidden;}
-      @media (max-width:700px) {.hero-3d{grid-template-columns:1fr;padding:20px}.hero-stage{height:110px}.hero-core{width:70px;height:70px}.hero-ring{transform:scale(.72) rotateX(68deg) rotateZ(-24deg)}}
-      @media (prefers-reduced-motion: reduce) {.hero-core,.hero-ring.ring-two{animation:none!important} *{scroll-behavior:auto!important}}
+      @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Tajawal:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+      html,body,[class*="css"],.stApp{font-family:'Tajawal','IBM Plex Sans Arabic',sans-serif;}
+      html,body,.stApp,section[data-testid="stSidebar"],.block-container{direction:rtl;text-align:right;}
+      .stApp{background:#0B1220;color:#E2E8F0;}
+      section[data-testid="stSidebar"]{background:#0B1220;border-left:1px solid rgba(148,163,184,.16);}
+      .block-container{max-width:1760px;padding-top:1rem;padding-bottom:2.5rem;}
+      .hero-3d{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(150px,.45fr);align-items:center;gap:18px;overflow:hidden;direction:rtl;border:1px solid rgba(201,162,39,.24);border-radius:20px;padding:24px 28px;margin-bottom:18px;background:linear-gradient(120deg,#0B1220,#111D31);box-shadow:0 18px 48px rgba(0,0,0,.22);}
+      .hero-copy{position:relative;z-index:2}.hero-kicker{color:#C9A227;font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;}
+      .hero-3d h1{color:#F8FAFC;font-size:clamp(1.55rem,3vw,2.55rem);font-weight:700;margin:.35rem 0 .5rem;letter-spacing:-.025em;}
+      .hero-3d p{color:#CBD5E1;font-size:1rem;max-width:820px;line-height:1.8;margin:0;}
+      .hero-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}.hero-pill{padding:6px 11px;border-radius:999px;border:1px solid rgba(148,163,184,.2);background:rgba(15,23,42,.55);color:#CBD5E1;font-size:.75rem;}
+      .hero-stage{height:110px;position:relative;z-index:2;display:grid;place-items:center}.hero-core{width:86px;height:86px;border-radius:22px;display:grid;place-items:center;color:#C9A227;font-size:1.05rem;font-weight:700;letter-spacing:.04em;background:linear-gradient(145deg,#17243A,#0B1220);border:1px solid rgba(201,162,39,.38);box-shadow:0 12px 30px rgba(0,0,0,.25);}
+      .section{color:#F1F5F9;font-size:1.08rem;font-weight:700;margin:.6rem 0 .8rem;}
+      div[data-testid="stMetric"]{background:#111D31;border:1px solid rgba(148,163,184,.15);border-radius:14px;padding:13px 15px;box-shadow:0 8px 22px rgba(0,0,0,.14);}
+      div[data-testid="stMetricLabel"]{color:#94A3B8}div[data-testid="stMetricValue"]{color:#F8FAFC;font-family:'Space Grotesk','IBM Plex Mono',monospace;direction:ltr;text-align:right;}
+      .stTabs [data-baseweb="tab-list"]{gap:6px;border-bottom:1px solid rgba(148,163,184,.15);overflow-x:auto}.stTabs [data-baseweb="tab"]{height:44px;padding:0 13px;border-radius:10px 10px 0 0;background:#111D31;color:#CBD5E1;white-space:nowrap;}
+      .stTabs [aria-selected="true"]{background:rgba(201,162,39,.10);color:#F8FAFC;border-bottom:2px solid #C9A227;}
+      div[data-testid="stDataFrame"]{border:1px solid rgba(148,163,184,.17);border-radius:12px;overflow:hidden}.stButton>button,.stDownloadButton>button{border-radius:10px;border:1px solid rgba(201,162,39,.30);background:#17243A;color:#F8FAFC;}
+      .stButton>button:hover,.stDownloadButton>button:hover{border-color:#C9A227;color:#fff}.sub-card{height:100%;padding:18px;border:1px solid rgba(201,162,39,.24);border-radius:15px;background:#111D31;}
+      .sub-card h3{color:#F8FAFC;margin:0 0 9px;font-size:1.02rem}.sub-price{color:#C9A227;font-size:1.45rem;font-weight:700;margin:8px 0;font-family:'Space Grotesk',monospace;direction:ltr;}.sub-muted{color:#94A3B8;font-size:.84rem;line-height:1.7}.micro-label{color:#C9A227;font-weight:700;font-size:.72rem;letter-spacing:.1em;}
+      code,[data-testid="stMetricValue"]{direction:ltr;unicode-bidi:embed;font-variant-numeric:tabular-nums}a{color:#C9A227;}
+      @media(max-width:767px){.hero-3d{grid-template-columns:1fr;padding:18px}.hero-stage{display:none}.block-container{padding-left:.75rem;padding-right:.75rem}.stTabs [data-baseweb="tab"]{padding:0 9px;font-size:.82rem}}
+      @media(min-width:1440px){.block-container{max-width:1920px}}@media(min-width:2560px){.block-container{max-width:2400px}div[data-testid="stMetric"]{padding:16px}}
+      @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
     </style>
     """,
     unsafe_allow_html=True,
@@ -184,9 +168,9 @@ st.markdown(
     """
     <section class="hero-3d" aria-label="Tradin Market Intel dashboard">
       <div class="hero-copy">
-        <div class="hero-kicker">QUANTITATIVE MARKET INTELLIGENCE · v2.3</div>
-        <h1>Tradin Market Intel</h1>
-        <p>منصة استخبارات الأسواق — قراءة مترابطة للسعر والزخم والتقلب وجودة مصادر البيانات، بواجهة تفاعلية ثلاثية الأبعاد.</p>
+        <div class="hero-kicker">TRADIN FINANCE · v2.4</div>
+        <h1>Tradin | المالية</h1>
+        <p>تحليل مالي عالمي، قرار أوضح، مخاطرة محسوبة. لوحة تحليل مالي ومراقبة بيانات؛ ليست نظام تداول آلياً ولا نصيحة استثمارية.</p>
         <div class="hero-pills">
           <span class="hero-pill">بيانات سوق عامة</span>
           <span class="hero-pill">تحليل كمي ومرئي</span>
@@ -195,7 +179,7 @@ st.markdown(
       </div>
       <div class="hero-stage" aria-hidden="true">
         <div class="hero-ring"></div><div class="hero-ring ring-two"></div><div class="hero-ring ring-three"></div>
-        <div class="hero-core">TMI</div><div class="hero-spark"></div>
+        <div class="hero-core">TRADIN</div><div class="hero-spark"></div>
       </div>
     </section>
     """,
@@ -242,8 +226,8 @@ metrics[3].metric(
 )
 
 overview, detail, market3d, sources, tape, subscription, about = st.tabs([
-    "نظرة عامة", "تحليل الأداة", "المشهد ثلاثي الأبعاد", "مصادر البيانات",
-    "شريط الأسعار", "الاشتراك والدفع", "عن المشروع"
+    "الرئيسية", "التحليل المتقدم", "الأسواق والبيانات", "المؤشرات والمصادر",
+    "سجل الأسعار", "العضوية", "الدعم والمعلومات"
 ])
 
 with overview:
@@ -257,6 +241,7 @@ with overview:
             "توافق المصادر %": x.get("agreement_index") if x.get("reference_price") is not None else None,
             "المصادر": x.get("active_sources"),
             "المجموعات المستقلة": x.get("active_groups"),
+            "جودة البيانات /100": x.get("data_quality_score"),
             "عمر السعر ms": x.get("quote_age_ms") if x.get("reference_price") is not None else None,
         } for x in signals])
         st.dataframe(frame, use_container_width=True, hide_index=True)
@@ -288,6 +273,7 @@ with detail:
         b.metric("درجة الاتجاه", fmt(x.get("directional_score") if has_live_quote else None, 1, " / 100"))
         c.metric("توافق المصادر", fmt(x.get("agreement_index") if has_live_quote else None, 1, "%"))
         d.metric("مؤشر الاقتناع", fmt(x.get("conviction_index") if has_live_quote else None, 1, " / 100"))
+        st.metric("جودة البيانات", fmt(x.get("data_quality_score"), 1, " / 100"), delta=x.get("data_quality_status"))
         features = x.get("features") or {}
         a, b, c, d = st.columns(4)
         a.metric("العائد 30ث", fmt(features.get("return_30s_bps"), 2, " bps"))
@@ -442,7 +428,7 @@ with tape:
 
 
 with subscription:
-    st.markdown('<div class="section">عضوية Tradin Market Intel</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section">عضوية Tradin | المالية</div>', unsafe_allow_html=True)
     st.markdown("**الأسعار السنوية المعتمدة:** Starter — 9 USD، Pro — 99 USD، Elite — 999 USD. مدة كل باقة 365 يوماً.")
     st.warning(
         "لا يؤدي إدخال TXID إلى تفعيل العضوية. يبقى الطلب PENDING_REVIEW حتى التحقق اليدوي من المعاملة "
