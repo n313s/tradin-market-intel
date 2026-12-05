@@ -13,7 +13,15 @@ class TradePlanTests(unittest.TestCase):
             "active_sources": 3, "active_groups": 3, "directional_groups": 3,
             "agreement_index": 85, "updated_ts": time.time(),
             "quote_age_ms": 80, "bid": 1.1000, "ask": 1.1002,
-            "directional_score": 55, "volatility_60s_bps": 0.5,
+            "directional_score": 55, "volatility_60s_bps": 0.5, "data_quality_score": 95,
+            "qualification": {
+                "trend_confirmed": True, "ema50_slope_confirmed": True,
+                "macd_confirmed": True, "breakout_confirmed": True,
+                "higher_timeframe_confirmed": True, "lower_timeframe_entry_confirmed": True,
+                "closed_candle_confirmed": True, "news_clear": True, "spread_normal": True,
+                "rsi_14": 58.0,
+                "macro_context": {"dxy_confirmed": True, "us10y_confirmed": True},
+            },
         }
         self.predictions = {60: {
             "model_status": "APPROVED", "buy_probability": 0.82,
@@ -147,6 +155,28 @@ class TradePlanTests(unittest.TestCase):
                                 {"asset_class": "forex", "max_spread_bps": 3.0})
         self.assertEqual(plan["status"], "WAIT")
         self.assertIn("INSUFFICIENT_DIRECTIONAL_CONFIRMATION", plan["reason"])
+
+    def test_missing_rule_evidence_fails_closed(self):
+        snapshot = {**self.snapshot}
+        snapshot.pop("qualification")
+        plan = build_trade_plan(snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("RULE_BASED_CONFIRMATION_UNAVAILABLE", plan["reason"])
+
+    def test_quality_below_80_fails_closed(self):
+        snapshot = {**self.snapshot, "data_quality_score": 79.9}
+        plan = build_trade_plan(snapshot, self.predictions, self.context,
+                                {"asset_class": "forex", "max_spread_bps": 3.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("DATA_QUALITY_BELOW_80", plan["reason"])
+
+    def test_gold_requires_macro_context(self):
+        snapshot = {**self.snapshot, "symbol": "XAUUSD"}
+        plan = build_trade_plan(snapshot, self.predictions, self.context,
+                                {"asset_class": "metal", "max_spread_bps": 12.0})
+        self.assertEqual(plan["status"], "WAIT")
+        self.assertIn("GOLD_MACRO_CONTEXT_UNCONFIRMED", plan["reason"])
 
 
 if __name__ == "__main__":
