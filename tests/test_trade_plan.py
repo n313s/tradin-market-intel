@@ -172,11 +172,13 @@ class TradePlanTests(unittest.TestCase):
         self.assertIn("DATA_QUALITY_BELOW_80", plan["reason"])
 
     def test_gold_requires_macro_context(self):
-        snapshot = {**self.snapshot, "symbol": "XAUUSD"}
+        snapshot = {**self.snapshot, "symbol": "XAUUSD",
+                    "qualification": {**self.snapshot["qualification"],
+                        "macro_context": {"dxy_confirmed": True, "us10y_confirmed": True}}}
         plan = build_trade_plan(snapshot, self.predictions, self.context,
                                 {"asset_class": "metal", "max_spread_bps": 12.0})
         self.assertEqual(plan["status"], "WAIT")
-        self.assertIn("GOLD_MACRO_CONTEXT_UNCONFIRMED", plan["reason"])
+        self.assertIn("GOLD_MACRO_CONTEXT_DIRECTION_MISMATCH", plan["reason"])
 
 
 if __name__ == "__main__":
