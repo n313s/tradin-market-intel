@@ -207,6 +207,8 @@ if db_error:
 if not signals:
     st.info("بانتظار أول تحديثات الأسعار. تحقق من مزود البيانات وحالة المحرك.")
 
+user_tier = str(st.session_state.get("tradin_user_tier", "visitor")).lower()
+
 live_quotes = [
     x for x in signals
     if x.get("reference_price") is not None and x.get("quote_age_ms") is not None
@@ -263,69 +265,73 @@ with overview:
     st.caption("تظهر WAIT عندما لا تتحقق بوابات البيانات أو توافق المصادر أو صلاحية النموذج أو سياق الوسيط.")
 
 with detail:
-    if signals:
-        names = sorted(str(x.get("symbol")) for x in signals)
-        selected = st.selectbox("اختر الأداة", names, key="detail-symbol")
-        x = next(row for row in signals if row.get("symbol") == selected)
-        a, b, c, d = st.columns(4)
-        has_live_quote = x.get("reference_price") is not None and x.get("reference_source") is not None
-        a.metric("حالة السوق", signal_text(x.get("signal")))
-        b.metric("درجة الاتجاه", fmt(x.get("directional_score") if has_live_quote else None, 1, " / 100"))
-        c.metric("توافق المصادر", fmt(x.get("agreement_index") if has_live_quote else None, 1, "%"))
-        d.metric("مؤشر الاقتناع", fmt(x.get("conviction_index") if has_live_quote else None, 1, " / 100"))
-        st.metric("جودة البيانات", fmt(x.get("data_quality_score"), 1, " / 100"), delta=x.get("data_quality_status"))
-        features = x.get("features") or {}
-        a, b, c, d = st.columns(4)
-        a.metric("العائد 30ث", fmt(features.get("return_30s_bps"), 2, " bps"))
-        b.metric("العائد 180ث", fmt(features.get("return_180s_bps"), 2, " bps"))
-        c.metric("RSI 14 (عينة سعر)", fmt(features.get("rsi_14"), 1))
-        d.metric("تقلب 60ث", fmt(features.get("volatility_60s_bps"), 3, " bps"))
-        st.caption("RSI 14 وفرق EMA محسوبان على عينات السعر الواردة، لا على شموع 1 دقيقة. تقلب 60 ثانية لا يظهر إلا عند توافر تغطية زمنية كافية. هذه مؤشرات وصفية وليست إشارة مؤكدة.")
-        sample = [row for row in ticks if row.get("symbol") == selected and row.get("price") is not None]
-        if sample:
-            chart = pd.DataFrame(sample)
-            chart["وقت UTC"] = pd.to_datetime(chart["received_ts"], unit="s", utc=True)
-            chart = chart.sort_values("وقت UTC").pivot_table(index="وقت UTC", columns="source", values="price", aggfunc="last")
-            st.markdown('<div class="section">تطور السعر المستلم</div>', unsafe_allow_html=True)
-            st.line_chart(chart, use_container_width=True, height=270)
-        plan = x.get("trade_plan") or {"status": "WAIT", "reason": "لم تصل خطة"}
-        fresh = is_trade_plan_fresh(plan, x.get("updated_ts"), now=time.time())
-        st.markdown('<div class="section">الخطة المرشحة ومخاطرها</div>', unsafe_allow_html=True)
-        if fresh:
+    if check_permission(user_tier, "advanced_analysis"):
+        if signals:
+            names = sorted(str(x.get("symbol")) for x in signals)
+            selected = st.selectbox("اختر الأداة", names, key="detail-symbol")
+            x = next(row for row in signals if row.get("symbol") == selected)
             a, b, c, d = st.columns(4)
-            a.metric("الاتجاه", plan.get("action", "—"))
-            b.metric("احتمال اتجاه النموذج", fmt(float(plan.get("probability", 0)) * 100, 1, "%"))
-            c.metric("الأفق الأقصى", f"{plan.get('time_stop_seconds', plan.get('holding_seconds'))} ثانية")
-            d.metric("اللوت", plan.get("lot"))
-            st.dataframe(pd.DataFrame([{
-                "الدخول": plan.get("entry"), "وقف الخسارة": plan.get("stop_loss"),
-                "جني الربح": plan.get("take_profit"), "المخاطرة النقدية": plan.get("risk_cash"),
-                "المخاطرة %": plan.get("risk_pct"), "الهامش": plan.get("estimated_margin"),
-                "العائد/المخاطرة": plan.get("reward_risk"),
-            }]), use_container_width=True, hide_index=True)
-            st.warning("احتمال النموذج يقيس اتجاه السعر عند الأفق الزمني، وليس احتمال ربح الصفقة. هذه خطة قراءة فقط ولا ترسل أمراً؛ أعد فحص السعر والحجم قبل أي قرار يدوي.")
+            has_live_quote = x.get("reference_price") is not None and x.get("reference_source") is not None
+            a.metric("حالة السوق", signal_text(x.get("signal")))
+            b.metric("درجة الاتجاه", fmt(x.get("directional_score") if has_live_quote else None, 1, " / 100"))
+            c.metric("توافق المصادر", fmt(x.get("agreement_index") if has_live_quote else None, 1, "%"))
+            d.metric("مؤشر الاقتناع", fmt(x.get("conviction_index") if has_live_quote else None, 1, " / 100"))
+            st.metric("جودة البيانات", fmt(x.get("data_quality_score"), 1, " / 100"), delta=x.get("data_quality_status"))
+            features = x.get("features") or {}
+            a, b, c, d = st.columns(4)
+            a.metric("العائد 30ث", fmt(features.get("return_30s_bps"), 2, " bps"))
+            b.metric("العائد 180ث", fmt(features.get("return_180s_bps"), 2, " bps"))
+            c.metric("RSI 14 (عينة سعر)", fmt(features.get("rsi_14"), 1))
+            d.metric("تقلب 60ث", fmt(features.get("volatility_60s_bps"), 3, " bps"))
+            st.caption("RSI 14 وفرق EMA محسوبان على عينات السعر الواردة، لا على شموع 1 دقيقة. تقلب 60 ثانية لا يظهر إلا عند توافر تغطية زمنية كافية. هذه مؤشرات وصفية وليست إشارة مؤكدة.")
+            sample = [row for row in ticks if row.get("symbol") == selected and row.get("price") is not None]
+            if sample:
+                chart = pd.DataFrame(sample)
+                chart["وقت UTC"] = pd.to_datetime(chart["received_ts"], unit="s", utc=True)
+                chart = chart.sort_values("وقت UTC").pivot_table(index="وقت UTC", columns="source", values="price", aggfunc="last")
+                st.markdown('<div class="section">تطور السعر المستلم</div>', unsafe_allow_html=True)
+                st.line_chart(chart, use_container_width=True, height=270)
+            plan = x.get("trade_plan") or {"status": "WAIT", "reason": "لم تصل خطة"}
+            fresh = is_trade_plan_fresh(plan, x.get("updated_ts"), now=time.time())
+            st.markdown('<div class="section">الخطة المرشحة ومخاطرها</div>', unsafe_allow_html=True)
+            if fresh:
+                a, b, c, d = st.columns(4)
+                a.metric("الاتجاه", plan.get("action", "—"))
+                b.metric("احتمال اتجاه النموذج", fmt(float(plan.get("probability", 0)) * 100, 1, "%"))
+                c.metric("الأفق الأقصى", f"{plan.get('time_stop_seconds', plan.get('holding_seconds'))} ثانية")
+                d.metric("اللوت", plan.get("lot"))
+                st.dataframe(pd.DataFrame([{
+                    "الدخول": plan.get("entry"), "وقف الخسارة": plan.get("stop_loss"),
+                    "جني الربح": plan.get("take_profit"), "المخاطرة النقدية": plan.get("risk_cash"),
+                    "المخاطرة %": plan.get("risk_pct"), "الهامش": plan.get("estimated_margin"),
+                    "العائد/المخاطرة": plan.get("reward_risk"),
+                }]), use_container_width=True, hide_index=True)
+                st.warning("احتمال النموذج يقيس اتجاه السعر عند الأفق الزمني، وليس احتمال ربح الصفقة. هذه خطة قراءة فقط ولا ترسل أمراً؛ أعد فحص السعر والحجم قبل أي قرار يدوي.")
+            else:
+                st.info(f"لا توجد صفقة مؤهلة حالياً: {plan.get('reason', 'WAIT')}")
+                if plan.get("diagnostics"):
+                    with st.expander("تفاصيل الفحوص"):
+                        st.json(plan["diagnostics"])
+            predictions = x.get("ai_predictions") or {}
+            st.markdown('<div class="section">نماذج الذكاء الاصطناعي</div>', unsafe_allow_html=True)
+            if predictions:
+                rows = [{
+                    "الأفق ثانية": horizon,
+                    "بيع %": round(float(pred.get("sell_probability", 0)) * 100, 2),
+                    "انتظار %": round(float(pred.get("hold_probability", 0)) * 100, 2),
+                    "شراء %": round(float(pred.get("buy_probability", 0)) * 100, 2),
+                    "Brier": pred.get("holdout_brier"), "ECE": pred.get("holdout_ece"),
+                    "الحالة": pred.get("model_status"),
+                } for horizon, pred in predictions.items()]
+                st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            else:
+                st.info("لا يوجد نموذج معتمد مدرب لهذا الرمز. لا يتم اختلاق احتمالات عند غياب النموذج.")
         else:
-            st.info(f"لا توجد صفقة مؤهلة حالياً: {plan.get('reason', 'WAIT')}")
-            if plan.get("diagnostics"):
-                with st.expander("تفاصيل الفحوص"):
-                    st.json(plan["diagnostics"])
-        predictions = x.get("ai_predictions") or {}
-        st.markdown('<div class="section">نماذج الذكاء الاصطناعي</div>', unsafe_allow_html=True)
-        if predictions:
-            rows = [{
-                "الأفق ثانية": horizon,
-                "بيع %": round(float(pred.get("sell_probability", 0)) * 100, 2),
-                "انتظار %": round(float(pred.get("hold_probability", 0)) * 100, 2),
-                "شراء %": round(float(pred.get("buy_probability", 0)) * 100, 2),
-                "Brier": pred.get("holdout_brier"), "ECE": pred.get("holdout_ece"),
-                "الحالة": pred.get("model_status"),
-            } for horizon, pred in predictions.items()]
-            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-        else:
-            st.info("لا يوجد نموذج معتمد مدرب لهذا الرمز. لا يتم اختلاق احتمالات عند غياب النموذج.")
-    else:
-        st.info("لا توجد بيانات أداة بعد.")
+            st.info("لا توجد بيانات أداة بعد.")
 
+
+    else:
+        st.info("التحليل المتقدم متاح للمشتركين في Starter وما فوق. أنشئ حساباً مجانياً أو راجع صفحة العضوية لمعرفة الباقات.")
 
 with market3d:
     st.markdown('<div class="section">المشهد الكمي ثلاثي الأبعاد</div>', unsafe_allow_html=True)
@@ -551,6 +557,7 @@ with subscription:
             if logout_col.button("تسجيل الخروج", use_container_width=True):
                 st.session_state["tradin_access_token"] = ""
                 st.session_state["tradin_auth_user"] = None
+                st.session_state["tradin_user_tier"] = "visitor"
                 st.rerun()
 
             membership_ok, membership, membership_message = active_membership(
@@ -559,12 +566,14 @@ with subscription:
             if not membership_ok:
                 st.warning(membership_message)
             elif membership:
+                st.session_state["tradin_user_tier"] = str(membership.get("plan_code", "free")).lower()
                 st.success(
                     f"عضويتك فعالة: {membership.get('plan_code', '').upper()} — "
                     f"تنتهي في {membership.get('expires_at', '—')}."
                 )
             else:
-                st.info("لا توجد عضوية فعالة على هذا الحساب حالياً. يمكنك إرسال طلب دفع للمراجعة.")
+                st.session_state["tradin_user_tier"] = "free"
+                st.info("حسابك على الخطة المجانية. يمكنك إرسال طلب دفع للترقية.")
 
             st.markdown("#### إرسال طلب اشتراك")
             wallets_by_network = {
