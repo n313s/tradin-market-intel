@@ -178,7 +178,7 @@ class TradePlanTests(unittest.TestCase):
         plan = build_trade_plan(snapshot, self.predictions, self.context,
                                 {"asset_class": "metal", "max_spread_bps": 12.0})
         self.assertEqual(plan["status"], "WAIT")
-        self.assertIn("GOLD_MACRO_CONTEXT_DIRECTION_MISMATCH", plan["reason"])
+        self.assertIn("GOLD_MACRO_CONTEXT_UNCONFIRMED", plan["reason"])
 
 
 if __name__ == "__main__":
