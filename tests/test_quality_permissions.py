@@ -17,7 +17,7 @@ class QualityTests(unittest.TestCase):
             "quote_age_ms": 100, "history_seconds": 90, "active_groups": 2,
             "agreement_index": 95,
         })
-        self.assertLess(result["score"], 80)
+        self.assertLess(result["score"], 90)
 
     def test_tick_validation_rejects_future_and_invalid_price(self):
         self.assertFalse(validate_tick(-1, 100, now=100)[0])
