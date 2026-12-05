@@ -19,8 +19,8 @@ class TradePlanTests(unittest.TestCase):
                 "macd_confirmed": True, "breakout_confirmed": True,
                 "higher_timeframe_confirmed": True, "lower_timeframe_entry_confirmed": True,
                 "closed_candle_confirmed": True, "news_clear": True, "spread_normal": True,
-                "rsi_14": 58.0,
-                "macro_context": {"dxy_confirmed": True, "us10y_confirmed": True},
+                "rsi_14": 58.0, "ema50_slope": 0.01, "trend_direction": "BUY", "confirmation_direction": "BUY",
+                "macro_context": {"dxy_confirmed": True, "us10y_confirmed": True, "gold_context_direction": "BUY"},
             },
         }
         self.predictions = {60: {
