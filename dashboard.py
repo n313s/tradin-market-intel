@@ -94,13 +94,6 @@ def fmt(value, digits=2, suffix=""):
         return "—"
 
 
-def age_text(timestamp):
-    try:
-        return f"{max(0.0, time.time() - float(timestamp)):.1f} ث"
-    except (TypeError, ValueError):
-        return "—"
-
-
 def signal_text(value):
     return {
         "BULLISH_PRESSURE": "ضغط شرائي",
@@ -108,6 +101,11 @@ def signal_text(value):
         "SOURCE_DISAGREEMENT": "تعارض المصادر",
         "NO_CONSENSUS": "لا يوجد توافق",
         "NO_LIVE_DATA": "لا توجد بيانات",
+        "WARMING_UP": "جارٍ جمع التاريخ السعري",
+        "LOW_DATA_QUALITY": "جودة البيانات منخفضة",
+        "SINGLE_SOURCE_BULLISH": "ضغط شرائي — مصدر واحد",
+        "SINGLE_SOURCE_BEARISH": "ضغط بيعي — مصدر واحد",
+        "NEUTRAL_OR_MIXED": "محايد أو متباين",
         "NEUTRAL": "محايد",
     }.get(str(value), str(value or "غير معروف").replace("_", " "))
 
@@ -178,14 +176,23 @@ if db_error:
 if not signals:
     st.info("بانتظار أول تحديثات الأسعار. تحقق من مزود البيانات وحالة المحرك.")
 
-latest_signal_ts = max((float(x.get("updated_ts", 0) or 0) for x in signals), default=0)
+live_quotes = [
+    x for x in signals
+    if x.get("reference_price") is not None and x.get("quote_age_ms") is not None
+]
+freshest_quote_age_ms = min(
+    (float(x["quote_age_ms"]) for x in live_quotes), default=None
+)
 connected = sum(str(x.get("status", "")).upper() in {"CONNECTED", "RUNNING", "OK"} for x in health)
 failed = sum(str(x.get("status", "")).upper() in {"ERROR", "FAILED", "DISCONNECTED"} for x in health)
 metrics = st.columns(4)
 metrics[0].metric("الأدوات", len(signals))
 metrics[1].metric("المصادر المتصلة", connected)
 metrics[2].metric("المصادر المتعثرة", failed)
-metrics[3].metric("آخر تحديث", age_text(latest_signal_ts) if latest_signal_ts else "بانتظار البيانات")
+metrics[3].metric(
+    "عمر أحدث سعر",
+    f"{freshest_quote_age_ms:,.0f} ms" if freshest_quote_age_ms is not None else "لا توجد أسعار حية",
+)
 
 overview, detail, sources, tape, about = st.tabs(["نظرة عامة", "تحليل الأداة", "مصادر البيانات", "شريط الأسعار", "عن المشروع"])
 
@@ -195,9 +202,12 @@ with overview:
         frame = pd.DataFrame([{
             "الأداة": x.get("symbol"), "الفئة": x.get("asset_class"),
             "الحالة": signal_text(x.get("signal")), "السعر": x.get("reference_price"),
-            "المصدر": x.get("reference_source"), "درجة الاتجاه": x.get("directional_score"),
-            "توافق المصادر %": x.get("agreement_index"), "المصادر": x.get("active_sources"),
-            "المجموعات المستقلة": x.get("active_groups"), "عمر السعر ms": x.get("quote_age_ms"),
+            "المصدر": x.get("reference_source"),
+            "درجة الاتجاه": x.get("directional_score") if x.get("reference_price") is not None else None,
+            "توافق المصادر %": x.get("agreement_index") if x.get("reference_price") is not None else None,
+            "المصادر": x.get("active_sources"),
+            "المجموعات المستقلة": x.get("active_groups"),
+            "عمر السعر ms": x.get("quote_age_ms") if x.get("reference_price") is not None else None,
         } for x in signals])
         st.dataframe(frame, use_container_width=True, hide_index=True)
         st.download_button("تنزيل ملخص CSV", frame.to_csv(index=False).encode("utf-8-sig"),
@@ -223,16 +233,18 @@ with detail:
         selected = st.selectbox("اختر الأداة", names, key="detail-symbol")
         x = next(row for row in signals if row.get("symbol") == selected)
         a, b, c, d = st.columns(4)
+        has_live_quote = x.get("reference_price") is not None and x.get("reference_source") is not None
         a.metric("حالة السوق", signal_text(x.get("signal")))
-        b.metric("درجة الاتجاه", fmt(x.get("directional_score"), 1, " / 100"))
-        c.metric("توافق المصادر", fmt(x.get("agreement_index"), 1, "%"))
-        d.metric("مؤشر الاقتناع", fmt(x.get("conviction_index"), 1, " / 100"))
+        b.metric("درجة الاتجاه", fmt(x.get("directional_score") if has_live_quote else None, 1, " / 100"))
+        c.metric("توافق المصادر", fmt(x.get("agreement_index") if has_live_quote else None, 1, "%"))
+        d.metric("مؤشر الاقتناع", fmt(x.get("conviction_index") if has_live_quote else None, 1, " / 100"))
         features = x.get("features") or {}
         a, b, c, d = st.columns(4)
         a.metric("العائد 30ث", fmt(features.get("return_30s_bps"), 2, " bps"))
         b.metric("العائد 180ث", fmt(features.get("return_180s_bps"), 2, " bps"))
-        c.metric("RSI 14", fmt(features.get("rsi_14"), 1))
+        c.metric("RSI 14 (عينات 1ث)", fmt(features.get("rsi_14"), 1))
         d.metric("تقلب 60ث", fmt(features.get("volatility_60s_bps"), 3, " bps"))
+        st.caption("المؤشرات القصيرة الحالية محسوبة من عينات الأسعار المستلمة كل ثانية تقريباً؛ وليست RSI على شموع 1 دقيقة أو إشارة تداول مؤكدة.")
         sample = [row for row in ticks if row.get("symbol") == selected and row.get("price") is not None]
         if sample:
             chart = pd.DataFrame(sample)
