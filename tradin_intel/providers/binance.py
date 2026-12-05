@@ -106,10 +106,10 @@ def _book_tick(canonical: str, data: dict, received: float) -> Tick:
         received_ts=received,
         # bookTicker has no event-time field; never fabricate one.
         event_ts=None,
-        bid=_positive(data.get("b")),
-        ask=_positive(data.get("a")),
-        bid_size=_positive(data.get("B")),
-        ask_size=_positive(data.get("A")),
+        bid=_positive(data.get("b", data.get("bidPrice"))),
+        ask=_positive(data.get("a", data.get("askPrice"))),
+        bid_size=_positive(data.get("B", data.get("bidQty"))),
+        ask_size=_positive(data.get("A", data.get("askQty"))),
     )
 
 
