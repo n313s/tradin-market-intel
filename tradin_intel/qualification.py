@@ -258,9 +258,34 @@ def evaluate_closed_candle_qualification(
             failures.append("GOLD_MACRO_DIRECTION_DISAGREEMENT")
 
     direction = primary_direction if not failures else None
+    ema_slope = indicators.get("ema50_slope")
+    macro = macro_context or {}
     return {
         "status": "QUALIFIED" if direction else "WAIT",
         "direction": direction,
+        # Adapter fields consumed by build_trade_plan; all are explicit booleans.
+        "trend_confirmed": primary_direction is not None,
+        "ema50_slope_confirmed": bool(
+            ema_slope is not None and
+            ((primary_direction == "BUY" and ema_slope > 0) or
+             (primary_direction == "SELL" and ema_slope < 0))
+        ),
+        "macd_confirmed": bool(
+            indicators.get("macd") is not None and indicators.get("macd_signal") is not None and
+            ((primary_direction == "BUY" and indicators["macd"] > indicators["macd_signal"]) or
+             (primary_direction == "SELL" and indicators["macd"] < indicators["macd_signal"]))
+        ),
+        "breakout_confirmed": indicators.get("breakout_confirmed") is True,
+        "higher_timeframe_confirmed": higher_direction == primary_direction and primary_direction is not None,
+        "lower_timeframe_entry_confirmed": lower_direction == primary_direction and primary_direction is not None,
+        "closed_candle_confirmed": bool(primary and higher and lower),
+        "news_clear": news_clear is True,
+        "spread_normal": bool(spreads and max(spreads) <= spread_limit),
+        "trend_direction": primary_direction,
+        "confirmation_direction": lower_direction,
+        "rsi_14": indicators.get("rsi_14"),
+        "ema50_slope": ema_slope,
+        "macro_context": macro,
         "reason": "ALL_RULE_GATES_PASSED" if direction else failures[0],
         "failures": failures,
         "data_quality_score": quality,
