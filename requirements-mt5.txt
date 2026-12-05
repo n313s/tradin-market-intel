@@ -1,0 +1,2 @@
+# Optional; install on the Windows machine that runs the MetaTrader 5 desktop terminal.
+MetaTrader5>=5.0.45
