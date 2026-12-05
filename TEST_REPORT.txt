@@ -1,31 +1,40 @@
-Tradin Market Intel v2.3 — CI Test Summary
+Tradin | المالية — Tradin Finance v2.4
 Date: 2026-12-05
+Branch: main
+Verified commit: 1d7c08bcf6d0edd3e0822348d0008751fd30865e
 
-GitHub Actions, Python 3.11:
-- pytest: 44 passed in 2.67s
+GitHub Actions / Python 3.11:
+- pytest: 56 passed in 2.01s
 - compileall: passed
-- Streamlit dashboard smoke test: passed (health endpoint responded)
+- Streamlit dashboard smoke test: passed; local CI health endpoint responded.
 
-Additional coverage in v2.3:
-- Binance public WebSocket parsing and official public REST fallback after HTTP 451.
-- REST bookTicker bid/ask field normalization.
-- Interactive 3D market-frame calculations from observed ticks only.
-- Invalid/short market history handling.
-- Subscription transaction-hash format checks for Bitcoin, Ethereum, BNB Smart Chain, and Solana.
-- Chain-specific transaction explorer links.
-- Supabase subscription-request submission uses POST only and requires INSERT-only RLS.
-- Missing persistent database configuration does not claim that a payment request was saved.
+v2.4 coverage:
+- New Tradin Finance Arabic/English brand identity, dark navy/gold palette, RTL styles, responsive CSS breakpoints, and prefers-reduced-motion.
+- 2D fallback and 3D descriptive chart controls (camera angle and reset).
+- Tick validation rejects non-positive/non-finite prices and future timestamps before storage.
+- Transparent 0-100 data quality diagnostic with freshness, history, source diversity, consensus and instrument-specific spread tolerance.
+- Fail-closed trade qualification gate requires quality >=80, closed-candle confirmation, EMA50/200 trend, MACD, breakout, two timeframes, news clearance, normal spread, and DXY/US10Y macro evidence for forex/metals. Gold also requires direction-aligned macro confirmation.
+- Server-side dashboard entitlement checks for advanced analysis and limited/full exports.
+- Landing page and Arabic terms, privacy, disclaimer files under site/.
+- GitHub Pages workflow prepared, but repository Pages setting is currently disabled; deployment has not been completed.
 
-Not tested:
-- Live display of 3D Plotly UI in all browser/device combinations.
-- Live Supabase setup, public insert permissions, admin review, or payment receipt.
-- Automatic on-chain transaction verification or paid-account entitlement. Subscription requests remain PENDING_REVIEW.
-- Live Twelve Data / Finnhub connectivity or commercial redistribution permission.
-- Live Tradin or MetaTrader 5 account/terminal.
-- Real order execution (not implemented; no order_send call).
-- Live profitability, future predictive accuracy, slippage, commissions, or 24/7 hosting.
+Not verified / not yet implemented:
+- Public Streamlit app visual check: browser inspection found the app remained in the Streamlit loading state for more than four minutes. CI smoke test passed, but that does not prove Community Cloud deployment completed.
+- 7arb.vip: HTTPS/DNS responds intermittently but the origin returns Upstream Error / ERR_EMPTY_RESPONSE; no brand or legal page is live yet.
+- GitHub Pages: the settings page initially showed Pages disabled. A follow-up browser task is still trying to select main + /site; no successful save is confirmed yet.
+- app.7arb.vip: Streamlit Community Cloud only supports app subdomains under streamlit.app; a custom-domain-capable host is required for app.7arb.vip.
+- status.7arb.vip: no independent live status endpoint has been deployed.
+- Live global markets: cloud config remains limited to Binance Spot BTCUSDT, ETHUSDT and SOLUSDT. No live indices, forex, metals, energy, VIX or US10Y are wired.
+- Independent source 2: Twelve Data and Finnhub adapters exist, but the cloud symbol mappings, valid API keys and commercial display rights are not configured. Binance REST fallback is not an independent source.
+- MT5 is local Windows only and not connected to Community Cloud.
+- Closed OHLC candles, multi-timeframe analysis, macro feeds and high-impact news calendar are not connected. Therefore the new qualification evidence is unavailable in production and WAIT is the safe result.
+- Pro/Elite advanced modules (correlation, scenario simulation, alerts, out-of-sample testing, reports) and admin approval UI are not complete.
+- Supabase project, SQL execution and Streamlit Secrets are not confirmed configured. Subscription requests remain pending manual review.
+- No OpenAI API key was created: the existing local model workflow does not require one. No external OpenAI API calls are currently wired.
 
-Safety note:
-- The 3D view visualizes observed prices, relative return, and rolling volatility; it is not a prediction surface.
-- Payment TXID format validation is not proof of payment. An administrator must verify recipient, asset, chain, amount, success, and confirmations on the relevant explorer.
-- The public subscription endpoint has INSERT-only access through Supabase RLS. No public SELECT/UPDATE policy is created.
+Safety:
+- No order_send; no automated execution.
+- Quality score is diagnostic, not probability of profit.
+- No fabricated prices, candle closes, news, macro signals or provider agreement.
+- Payment TXID format checks do not prove payment receipt.
+- Obtain commercial display/redistribution permissions before selling raw market data.
