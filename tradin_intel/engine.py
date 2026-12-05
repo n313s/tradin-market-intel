@@ -11,6 +11,7 @@ from .analytics import SignalEngine
 from .ai_model import ModelRegistry
 from .config import ROOT, env_settings, load_config
 from .models import Tick
+from .quality import validate_tick
 from .storage import Store
 from .trade_plan import build_trade_plan
 from .providers.binance import run_binance
@@ -52,6 +53,10 @@ async def main() -> None:
         LOG.info("source=%s status=%s detail=%s", source, status, detail)
 
     def on_tick(tick: Tick) -> None:
+        valid, reason = validate_tick(tick.price, tick.received_ts)
+        if not valid:
+            LOG.warning("Rejected invalid tick symbol=%s source=%s reason=%s", tick.symbol, tick.source, reason)
+            return
         try:
             store.insert_tick(tick)
             snapshot = analyzer.ingest(tick)
