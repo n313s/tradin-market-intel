@@ -651,7 +651,7 @@ with subscription:
                             "status": "PENDING_REVIEW",
                         }
                         saved, message = submit_subscription_request(
-                            supabase_url, access_token, payload
+                            supabase_url, supabase_anon_key, payload, access_token=access_token
                         )
                         if saved:
                             st.success(message)
