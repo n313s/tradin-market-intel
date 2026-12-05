@@ -17,7 +17,7 @@ v2.4 coverage:
 - Fail-closed trade qualification gate requires quality >=80, closed-candle confirmation, EMA50/200 trend, MACD, breakout, two timeframes, news clearance, normal spread, and DXY/US10Y macro evidence for forex/metals. Gold also requires direction-aligned macro confirmation.
 - Server-side dashboard entitlement checks for advanced analysis and limited/full exports.
 - Landing page and Arabic terms, privacy, disclaimer files under site/.
-- GitHub Pages workflow prepared, but repository Pages setting is currently disabled; deployment has not been completed.
+- GitHub Pages was enabled and custom domain 7arb.vip saved. Landing/legal files are mirrored in docs/ and site/. DNS A records and HTTPS browser verification are still pending.
 
 Not verified / not yet implemented:
 - Public Streamlit app visual check: browser inspection found the app remained in the Streamlit loading state for more than four minutes. CI smoke test passed, but that does not prove Community Cloud deployment completed.
