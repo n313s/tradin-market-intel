@@ -8,7 +8,9 @@ from urllib.request import Request, urlopen
 def _call(base_url, anon_key, path, method="GET", payload=None, access_token=None, timeout=12.0):
     if not base_url or not anon_key:
         return False, None, "لم يتم إعداد Supabase."
-    headers = {"apikey": anon_key, "Authorization": f"Bearer {access_token or anon_key}", "Content-Type": "application/json"}
+    headers = {"apikey": anon_key, "Content-Type": "application/json"}
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = Request(base_url.rstrip("/") + path, data=data, headers=headers, method=method)
     try:
