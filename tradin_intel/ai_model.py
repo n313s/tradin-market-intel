@@ -17,7 +17,8 @@ FEATURES = [
     "volatility_60s_bps", "active_groups", "quote_age_ms", "quote_event_age_ms",
     "price_divergence_bps", "spread_bps",
 ]
-CLASSES = (-1, 0, 1)  # SELL, HOLD, BUY
+CLASSES = (-1, 0, 1)
+FEATURE_VERSION = 2
 
 
 def _feature_vector(row: dict[str, Any]) -> list[float]:
@@ -88,7 +89,6 @@ def build_training_rows(db_path: str | Path, symbol: str, horizon_seconds: int,
         exit_bid, exit_ask = float(future["bid"]), float(future["ask"])
         if min(entry_bid, entry_ask, exit_bid, exit_ask) <= 0:
             continue
-        # Long enters at ask and exits at bid; short enters at bid and exits at ask.
         long_net_bps = (exit_bid / entry_ask - 1.0) * 10_000.0 - cost_bps
         short_net_bps = (entry_bid / exit_ask - 1.0) * 10_000.0 - cost_bps
         if long_net_bps >= min_edge_bps and long_net_bps > short_net_bps:
@@ -122,6 +122,7 @@ class TrainingResult:
     directional_precision: float | None = None
     approved: bool = False
     message: str = ""
+    feature_version: int = FEATURE_VERSION
 
     def to_dict(self) -> dict[str, Any]:
         return self.__dict__.copy()
@@ -138,7 +139,6 @@ def train_one(db_path: str | Path, symbol: str, horizon_seconds: int,
                             split, n - split, message="Need at least 500 non-overlapping MT5-labelled samples.")
     if n < min_samples or split < 300 or n - split < 100:
         return result
-    # Purge any training sample whose forward-label horizon reaches the first holdout timestamp.
     holdout_start = times[split]
     train_indices = [i for i in range(split) if times[i] + horizon_seconds <= holdout_start]
     result.train_samples = len(train_indices)
@@ -201,7 +201,6 @@ def train_one(db_path: str | Path, symbol: str, horizon_seconds: int,
                 ece += float(np.mean(mask)) * abs(float(np.mean(max_confidence[mask])) - float(np.mean(correctness[mask])))
         majority = int(np.argmax(priors))
         majority_accuracy = float(np.mean(y_test == CLASSES[majority]))
-        # Directional precision is evaluated only where the model actually commits to BUY/SELL.
         confident_idx = []
         for i, row in enumerate(prob):
             best_class_idx = int(np.argmax(row))
@@ -236,9 +235,9 @@ def train_one(db_path: str | Path, symbol: str, horizon_seconds: int,
         out.mkdir(parents=True, exist_ok=True)
         stem = f"{symbol.upper()}_{horizon_seconds}s"
         if result.approved:
-            joblib.dump({"model": model, "features": FEATURES, "classes": CLASSES}, out / f"{stem}.joblib")
+            joblib.dump({"model": model, "features": FEATURES, "classes": CLASSES,
+                         "feature_version": FEATURE_VERSION}, out / f"{stem}.joblib")
         else:
-            # Remove any stale approved model so rejected new data cannot leave an old model active.
             stale = out / f"{stem}.joblib"
             if stale.exists():
                 stale.unlink()
@@ -273,9 +272,15 @@ class ModelRegistry:
                 key_name = f"{symbol}:{horizon}"
                 self.status[key_name] = meta
                 model_path = self.model_dir / f"{symbol}_{horizon}s.joblib"
-                if meta.get("approved") and model_path.exists():
-                    package = joblib.load(model_path)
-                    self.models[(symbol, horizon)] = package["model"]
+                if not meta.get("approved") or not model_path.exists():
+                    continue
+                package = joblib.load(model_path)
+                if (meta.get("feature_version") != FEATURE_VERSION
+                        or package.get("feature_version") != FEATURE_VERSION
+                        or package.get("features") != FEATURES):
+                    self.status[key_name] = {**meta, "runtime_status": "STALE_FEATURE_VERSION"}
+                    continue
+                self.models[(symbol, horizon)] = package["model"]
             except Exception:
                 continue
 
