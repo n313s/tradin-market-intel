@@ -1,18 +1,31 @@
-Tradin Market Intel v2.2 — CI Test Summary
+Tradin Market Intel v2.3 — CI Test Summary
 Date: 2026-12-05
 
 GitHub Actions, Python 3.11:
-- pytest: 30 passed
+- pytest: 44 passed in 2.67s
 - compileall: passed
-- Streamlit dashboard smoke test: passed (local health endpoint responded)
+- Streamlit dashboard smoke test: passed (health endpoint responded)
 
-Tests include disabled broker trading permission, stale broker context, failed or
-missing MT5 exposure queries, invalid model probabilities, invalid equity and
-volume-step data, NaN cost reserve, and contiguous versus sparse one-second
-volatility sampling.
+Additional coverage in v2.3:
+- Binance public WebSocket parsing and official public REST fallback after HTTP 451.
+- REST bookTicker bid/ask field normalization.
+- Interactive 3D market-frame calculations from observed ticks only.
+- Invalid/short market history handling.
+- Subscription transaction-hash format checks for Bitcoin, Ethereum, BNB Smart Chain, and Solana.
+- Chain-specific transaction explorer links.
+- Supabase subscription-request submission uses POST only and requires INSERT-only RLS.
+- Missing persistent database configuration does not claim that a payment request was saved.
 
 Not tested:
+- Live display of 3D Plotly UI in all browser/device combinations.
+- Live Supabase setup, public insert permissions, admin review, or payment receipt.
+- Automatic on-chain transaction verification or paid-account entitlement. Subscription requests remain PENDING_REVIEW.
+- Live Twelve Data / Finnhub connectivity or commercial redistribution permission.
 - Live Tradin or MetaTrader 5 account/terminal.
-- Live Binance connectivity from Streamlit Community Cloud.
 - Real order execution (not implemented; no order_send call).
 - Live profitability, future predictive accuracy, slippage, commissions, or 24/7 hosting.
+
+Safety note:
+- The 3D view visualizes observed prices, relative return, and rolling volatility; it is not a prediction surface.
+- Payment TXID format validation is not proof of payment. An administrator must verify recipient, asset, chain, amount, success, and confirmations on the relevant explorer.
+- The public subscription endpoint has INSERT-only access through Supabase RLS. No public SELECT/UPDATE policy is created.
