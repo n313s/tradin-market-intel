@@ -1,0 +1,59 @@
+name: Bootstrap source tree
+
+on:
+  push:
+    branches: [publish/v2.1-reviewed]
+    paths:
+      - ".bootstrap/RESTORE"
+
+permissions:
+  contents: write
+
+jobs:
+  expand-reviewed-package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release branch
+        uses: actions/checkout@v4
+        with:
+          ref: publish/v2.1-reviewed
+          persist-credentials: true
+      - name: Expand the reviewed source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/n313s/tradin-market-intel/main/tradin_market_intel_v2_1_reviewed.zip \
+            --output /tmp/tradin-market-intel-reviewed.zip
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          archive = Path("/tmp/tradin-market-intel-reviewed.zip")
+          target = Path("/tmp/source")
+          target.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as package:
+              bad = package.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt archive member: {bad}")
+              package.extractall(target)
+          source = target / "tradin_market_intel"
+          if not (source / "tradin_intel" / "engine.py").is_file():
+              raise SystemExit("Source package structure was not found")
+          for item in source.iterdir():
+              destination = Path.cwd() / item.name
+              if item.is_dir():
+                  import shutil
+                  shutil.copytree(item, destination, dirs_exist_ok=True)
+              else:
+                  import shutil
+                  shutil.copy2(item, destination)
+          PY
+          rm -rf .bootstrap
+          git rm -f --ignore-unmatch tradin_market_intel_v2_1.zip tradin_market_intel_v2_1_reviewed.zip
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --cached --quiet; then
+            git commit -m "build: expand reviewed source package into repository"
+            git push origin HEAD:publish/v2.1-reviewed
+          fi
