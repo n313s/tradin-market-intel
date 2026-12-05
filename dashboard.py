@@ -61,6 +61,28 @@ if CLOUD_MODE:
 AUTO_START_ENGINE = os.getenv("AUTO_START_ENGINE", "1" if CLOUD_MODE else "0").strip() == "1"
 ENV = env_settings()
 
+# Resolve verified entitlements before rendering protected pages.
+try:
+    _subcfg = dict(st.secrets.get("subscription", {}))
+except Exception:
+    _subcfg = {}
+_supabase_url = str(_subcfg.get("supabase_url", "")).strip()
+_supabase_key = str(_subcfg.get("supabase_anon_key", "")).strip()
+user_tier = "visitor"
+_access_token = str(st.session_state.get("tradin_access_token", ""))
+if _supabase_url and _supabase_key and _access_token:
+    _auth_ok, _auth_data, _auth_message = current_user(_supabase_url, _supabase_key, _access_token)
+    if _auth_ok and isinstance(_auth_data, dict) and _auth_data.get("id"):
+        _member_ok, _member, _member_message = active_membership(
+            _supabase_url, _supabase_key, _access_token, str(_auth_data["id"])
+        )
+        user_tier = str(_member.get("plan_code", "free")).lower() if _member_ok and _member else "free"
+    else:
+        st.session_state["tradin_access_token"] = ""
+        st.session_state["tradin_auth_user"] = None
+        user_tier = "visitor"
+st.session_state["tradin_user_tier"] = user_tier
+
 
 @st.cache_resource(show_spinner=False)
 def start_engine_once() -> dict:
@@ -206,8 +228,6 @@ if db_error:
     st.error(f"تعذر قراءة قاعدة البيانات: {db_error}")
 if not signals:
     st.info("بانتظار أول تحديثات الأسعار. تحقق من مزود البيانات وحالة المحرك.")
-
-user_tier = str(st.session_state.get("tradin_user_tier", "visitor")).lower()
 
 live_quotes = [
     x for x in signals
@@ -564,6 +584,7 @@ with subscription:
                 supabase_url, supabase_anon_key, access_token, user_id
             )
             if not membership_ok:
+                st.session_state["tradin_user_tier"] = "free"
                 st.warning(membership_message)
             elif membership:
                 st.session_state["tradin_user_tier"] = str(membership.get("plan_code", "free")).lower()
