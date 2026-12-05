@@ -85,6 +85,45 @@ def build_trade_plan(snapshot: dict[str, Any], predictions: dict[int, dict[str, 
             or not 0.5 <= min_probability <= 1.0
             or not 0 <= min_probability_margin <= 1.0):
         return _wait("INVALID_RISK_OR_MODEL_CONFIGURATION.", diagnostics)
+    # v2.4 fail-closed gate: never infer missing closed-candle, multi-timeframe,
+    # breakout, news or macro evidence from tick-only data.
+    try:
+        quality_score = float(snapshot.get("data_quality_score", 0))
+    except (TypeError, ValueError):
+        quality_score = 0.0
+    diagnostics["data_quality_score"] = quality_score
+    if not math.isfinite(quality_score) or quality_score < 80:
+        return _wait("DATA_QUALITY_BELOW_80.", diagnostics)
+    qualification = snapshot.get("qualification")
+    if not isinstance(qualification, dict):
+        return _wait("RULE_BASED_CONFIRMATION_UNAVAILABLE: closed candles, EMA50/200, MACD, breakout, multi-timeframe and news checks are not integrated.", diagnostics)
+    required_flags = (
+        "trend_confirmed", "ema50_slope_confirmed", "macd_confirmed",
+        "breakout_confirmed", "higher_timeframe_confirmed",
+        "lower_timeframe_entry_confirmed", "closed_candle_confirmed",
+        "news_clear", "spread_normal",
+    )
+    missing = [flag for flag in required_flags if qualification.get(flag) is not True]
+    if missing:
+        diagnostics["qualification_failures"] = missing
+        return _wait("RULE_BASED_QUALIFICATION_FAILED.", diagnostics)
+    try:
+        rsi_value = float(qualification.get("rsi_14"))
+    except (TypeError, ValueError):
+        return _wait("RSI_CONFIRMATION_UNAVAILABLE.", diagnostics)
+    model_direction = "BUY" if float(snapshot.get("directional_score", 0) or 0) >= 0 else "SELL"
+    if model_direction == "BUY" and not 50.0 <= rsi_value <= 65.0:
+        return _wait("BUY_RSI_OUTSIDE_50_65.", diagnostics)
+    if model_direction == "SELL" and not 35.0 <= rsi_value <= 50.0:
+        return _wait("SELL_RSI_OUTSIDE_35_50.", diagnostics)
+    if symbol_cfg.get("asset_class") in {"forex", "metal"}:
+        macro = qualification.get("macro_context")
+        if not isinstance(macro, dict) or macro.get("dxy_confirmed") is not True or macro.get("us10y_confirmed") is not True:
+            return _wait("DXY_US10Y_MACRO_CONFIRMATION_UNAVAILABLE.", diagnostics)
+    if symbol_cfg.get("asset_class") == "metal":
+        macro = qualification.get("macro_context") or {}
+        if macro.get("gold_context_confirmed") is not True:
+            return _wait("GOLD_MACRO_CONTEXT_UNCONFIRMED.", diagnostics)
     if snapshot.get("reference_source") != "mt5":
         return _wait("NO_BROKER_QUOTE: require a current quote from the connected Tradin MT5 terminal.", diagnostics)
     if not snapshot.get("warmed_up"):
