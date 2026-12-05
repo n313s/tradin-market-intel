@@ -1,8 +1,14 @@
-# Tradin Market Intel v2.3
+# Tradin Finance v2.4
 
 An Arabic-first, multi-source quantitative market intelligence dashboard. It aggregates market feeds, computes momentum and volatility features, monitors provider health, and displays validated machine-learning classifications and risk-aware trade-plan candidates.
 
 **Status:** Public experimental software. It is not an automated trading system and no profitability or predictive performance is guaranteed.
+
+## Product identity v2.4
+
+Brand: **Tradin | المالية — Tradin Finance**. Tagline: **Global financial analysis, clearer decisions, measured risk.** This is an analytical dashboard, not an automated trading system or investment advice.
+
+The v2.4 implementation and remaining blockers are documented in [V2_4_IMPLEMENTATION.md](V2_4_IMPLEMENTATION.md) and [DOMAIN_SETUP.md](DOMAIN_SETUP.md).
 
 ## Public Streamlit deployment
 
@@ -29,7 +35,7 @@ The cloud profile uses public Binance Spot market data for BTCUSDT, ETHUSDT, and
 
 Version 2.3 adds an interactive Plotly 3D view that can be rotated and zoomed. Its axes show elapsed time, relative price change, and rolling volatility calculated from observed ticks. It is descriptive visualization, not a predictive model.
 
-The subscription tab accepts requests using the existing BTC and USDT receiving addresses. No default prices are invented: configure each package's `price_usd` and `days` under Streamlit Secrets. Durable request storage requires Supabase and running `SUPABASE_SUBSCRIPTIONS_SETUP.sql`. New requests remain `PENDING_REVIEW` until an administrator checks the actual transaction on the correct chain. The app does not yet provide user authentication, paid-feature entitlements, or automatic subscription activation. See [SUBSCRIPTION_SETUP.md](SUBSCRIPTION_SETUP.md).
+The subscription tab supports Supabase email sign-in and annual plans (Starter $9, Pro $99, Elite $999; 365 days each), subject to Supabase setup. Requests remain `PENDING_REVIEW` until an administrator verifies the on-chain transfer. See [SUBSCRIPTION_SETUP.md](SUBSCRIPTION_SETUP.md).
 
 These wallet addresses collect payments for Tradin from customers; they are not payment destinations for third-party market-data vendors. Obtain the required external-display or redistribution rights from the market-data vendor and exchanges before showing raw market data to paying subscribers. Personal-use plans do not automatically grant commercial display rights.
 
@@ -56,3 +62,8 @@ Always verify the network, asset, and token contract before sending; start with 
 
 Copyright © 2026–2027 Mohamed Mahdi “Al-Souri”. All rights reserved. Public repository visibility does not grant an open-source licence or implied permission to copy, modify, create derivative works, redistribute, resell, or commercially exploit this software. Such use requires prior written permission from the rights holder. When permission is granted, retain the copyright and attribution notices. Third-party components remain subject to their respective licences. See [RIGHTS_AND_LICENSE.md](RIGHTS_AND_LICENSE.md).
 
+
+
+## v2.4 data qualification and domain limitations
+
+The cloud config still contains only Binance BTCUSDT, ETHUSDT and SOLUSDT. A Binance REST fallback is not an independent source. The v2.4 trade-plan gate requires quality >=80 and explicit closed-candle, EMA50/200, MACD, breakout, multi-timeframe, news and macro evidence. Those OHLC/news/macro engines are not yet connected, so WAIT is the correct output. Streamlit Community Cloud supports only `*.streamlit.app` app URLs, not `app.7arb.vip`; the root landing page is prepared for GitHub Pages, pending Pages/DNS setup.
