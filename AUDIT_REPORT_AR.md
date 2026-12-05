@@ -31,7 +31,7 @@
 
 ## حالة النطاقات
 - 7arb.vip: فحص المتصفح أظهر HTTPS/DNS مع أخطاء Upstream Error وERR_EMPTY_RESPONSE؛ لا تظهر هوية الموقع أو الصفحات القانونية.
-- GitHub Pages: الإعداد كان معطلاً عند الفحص الأول. ملفات site موجودة، لكن النشر لم يُثبت بعد.
+- GitHub Pages: تم تفعيل Pages وحفظ النطاق 7arb.vip. ملفات الهبوط والصفحات القانونية موجودة في docs/ وsite/؛ لا يزال توجيه DNS والتحقق النهائي من HTTPS مطلوبين، ومجلد النشر بحاجة إلى تأكيد نهائي.
 - app.7arb.vip: Community Cloud يسمح بنطاق فرعي تحت streamlit.app فقط؛ يلزم مضيف يدعم custom domains.
 - status.7arb.vip: لا توجد خدمة حالة مستقلة حتى الآن.
 
