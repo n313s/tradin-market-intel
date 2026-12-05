@@ -651,41 +651,39 @@ with subscription:
     st.caption("لا تُخزّن هذه الواجهة مفاتيح خاصة أو عبارات استرداد، ولا تعتبر صحة شكل TXID دليلاً على وصول المال.")
 
 with about:
-    st.markdown("### Tradin Market Intel v2.3")
-    st.write("منصة تحليل كمي متعددة المصادر لعرض بيانات السوق والاتجاه والزخم ومخرجات النماذج وخطط المخاطر المرشحة.")
+    st.markdown("### Tradin | المالية — Tradin Finance · v2.4")
+    st.write("تحليل مالي عالمي، قرار أوضح، مخاطرة محسوبة.")
+    st.write("لوحة تحليل مالي ومراقبة بيانات فقط؛ ليست نظام تداول آلياً، ولا نصيحة استثمارية، ولا وعداً بعائد.")
     st.write("تصميم وتطوير: محمد مهدي «السوري».")
-    st.write("الوضع السحابي يستخدم أزواج Binance Spot العامة المحددة في config.cloud.json فقط. ولا يمثل أسعار الذهب أو الفوركس لدى Tradin.")
-    st.write("لا يرسل المشروع أوامر تداول. نجاح الاختبارات لا يثبت دقة التنبؤ المستقبلية ولا ربحية أي استراتيجية.")
-    st.write("واجهة 3D تفاعلية تعرض تغير السعر النسبي والزخم والتقلب المحسوب من العينات المرصودة فقط.")
-    st.write("تخزين Community Cloud المحلي مؤقت، والتطبيق المجاني يدخل السكون بعد 12 ساعة من غياب الزيارات.")
-    st.markdown("#### الملكية الفكرية")
-    st.write("حقوق النشر محفوظة © 2026–2027 لمحمد مهدي «السوري». الاطلاع العام على المستودع لا يمنح ترخيصاً ضمنياً بالتعديل أو إعادة النشر أو الاستغلال التجاري.")
-    st.write("تخضع التعديلات وإنشاء الأعمال المشتقة وإعادة التوزيع والمقاطع التجارية لموافقة خطية مسبقة من صاحب الحقوق، مع حفظ النسبة والحقوق عند منح الإذن.")
+    st.write("مصادر السحابة الفعلية تعتمد على إعدادات المزودين. لا تعرض اللوحة سعراً أو أداة على أنها حية إذا لم يصل سعر موثوق وحديث.")
+    st.write("غياب بيانات الشموع المغلقة أو التوافق متعدد الأطر أو الأخبار أو سياق MT5 يبقي أي خطة في WAIT.")
+    st.write("المخطط ثلاثي الأبعاد وصفي ويعرض العينات المرصودة فقط؛ لا يصنع أسعاراً أو تنبؤات.")
+    st.markdown("#### الروابط القانونية")
+    st.markdown("[الشروط والأحكام](https://7arb.vip/terms) · [الخصوصية](https://7arb.vip/privacy) · [إخلاء المسؤولية](https://7arb.vip/disclaimer)")
+    st.markdown("#### ادعم التطوير")
+    st.write("المساهمات التطوعية منفصلة تماماً عن الاشتراكات المدفوعة ولا تمنح عضوية أو مزايا.")
+    for offset in range(0, len(DONATION_WALLETS), 2):
+        columns = st.columns(2, gap="large")
+        for column, wallet in zip(columns, DONATION_WALLETS[offset:offset + 2]):
+            with column:
+                with st.container(border=True):
+                    st.markdown(f"**{wallet['title']}**")
+                    st.caption(f"الأصل: {wallet['asset']} · الشبكة: {wallet['network']}")
+                    st.code(wallet["address"], language=None)
+                    st.caption(wallet["notice"])
+                    if wallet["reference_url"]:
+                        st.markdown(f"[{wallet['reference_label']}]({wallet['reference_url']})")
+    st.caption("لا توجد مفاتيح خاصة أو عبارات استرداد داخل المستودع. تحقق من الشبكة والرمز قبل أي تحويل.")
 
 st.divider()
-st.markdown("## دعم المشروع")
-st.write("تبقى المساهمات التطوعية منفصلة عن الاشتراكات المدفوعة. تُعرض عناوين الدفع في تبويب الاشتراك، وتخضع طلبات الاشتراك للمراجعة اليدوية.")
-st.caption("لا توجد مفاتيح خاصة أو عبارات استرداد داخل المستودع.")
-
-for offset in range(0, len(DONATION_WALLETS), 2):
-    columns = st.columns(2, gap="large")
-    for column, wallet in zip(columns, DONATION_WALLETS[offset:offset + 2]):
-        with column:
-            with st.container(border=True):
-                st.markdown(f"#### {wallet['title']}")
-                st.caption(f"الأصل: {wallet['asset']}  ·  الشبكة: {wallet['network']}")
-                st.code(wallet["address"], language=None)
-                st.caption(wallet["notice"])
-                if wallet["reference_url"]:
-                    st.markdown(f"[{wallet['reference_label']}]({wallet['reference_url']})")
-
-st.info("عنوانا Ethereum وBNB Smart Chain متطابقان عمداً؛ فكلاهما يستخدم صيغة عنوان EVM. لكن الشبكتين منفصلتان، والأرصدة وعقود USDT ليست مشتركة بينهما.")
-st.warning("قبل التحويل، اختر الشبكة والرمز نفسيهما تماماً، وطابق عقد USDT المرجعي الظاهر في بطاقة الشبكة. على Solana تأكد من توفر حساب USDT المرتبط (ATA) أو أن أداة الإرسال تنشئه. ابدأ بتحويل اختباري صغير.")
-st.caption("لا ترسل BTC إلى شبكات EVM، ولا USDT ERC-20 إلى BNB Smart Chain أو Solana، ولا ترسل SOL بدلاً من USDT. التحويلات الخاطئة قد تكون غير قابلة للاسترداد.")
-
-st.divider()
-st.markdown("## حقوق النشر والاستخدام والتعديل")
-st.write("© 2026–2027 محمد مهدي «السوري» — جميع الحقوق محفوظة.")
-st.write("يجوز الاطلاع على المشروع واستخدام واجهته العامة. لا يُمنح بموجب هذا الإتاحة ترخيص لنسخ الشيفرة أو تعديلها أو إنشاء نسخ مشتقة أو إعادة توزيعها أو بيعها أو تقديمها كخدمة تجارية.")
-st.write("أي تعديل أو إعادة نشر أو استخدام تجاري يتطلب موافقة خطية مسبقة. عند منح الإذن، يجب إبقاء إشعار حقوق النشر ونسبة التصميم والتطوير لصاحب الحقوق.")
-st.caption("Tradin Market Intel · واجهة تحليل ومراقبة فقط · لا تنفيذ صفقات آلياً ولا ضمان للربح.")
+footer_cols = st.columns(4)
+footer_cols[0].markdown("**عن Tradin**")
+footer_cols[0].caption("Tradin | المالية · Tradin Finance")
+footer_cols[1].markdown("**المنتج**")
+footer_cols[1].caption("الأسواق · التحليل · المخاطر · العضوية")
+footer_cols[2].markdown("**قانوني**")
+footer_cols[2].markdown("[الشروط](https://7arb.vip/terms) · [الخصوصية](https://7arb.vip/privacy) · [إخلاء المسؤولية](https://7arb.vip/disclaimer)")
+footer_cols[3].markdown("**تواصل**")
+footer_cols[3].markdown("[7arb.vip](https://7arb.vip) · [app.7arb.vip](https://app.7arb.vip)")
+st.caption("© 2026–2027 Tradin | المالية. جميع الحقوق محفوظة. 7arb.vip")
+st.caption("الإصدار v2.4 · آخر تحديث بيانات السوق ظاهر ضمن بطاقة كل أداة · أداة تحليل فقط وليست نصيحة استثمارية.")
