@@ -24,6 +24,12 @@ from tradin_intel.subscriptions import (
     transaction_explorer_url,
     valid_transaction_hash,
 )
+from tradin_intel.supabase_auth import (
+    active_membership,
+    current_user,
+    signin,
+    signup,
+)
 
 LOG = logging.getLogger("tradin-dashboard")
 st.set_page_config(page_title="Tradin Market Intel", page_icon="📊", layout="wide")
@@ -437,14 +443,10 @@ with tape:
 
 with subscription:
     st.markdown('<div class="section">عضوية Tradin Market Intel</div>', unsafe_allow_html=True)
-    st.markdown(
-        "بوابة طلب اشتراك مدفوعة باستخدام عناوين الاستقبال الحالية. رسوم الاشتراك هنا تُدفع لصاحب المشروع؛ "
-        "وليست طريقة لسداد فواتير مزودي البيانات مثل Twelve Data."
-    )
+    st.markdown("**الأسعار السنوية المعتمدة:** Starter — 9 USD، Pro — 99 USD، Elite — 999 USD. مدة كل باقة 365 يوماً.")
     st.warning(
-        "إرسال طلب الدفع لا يفعّل الوصول تلقائياً. يجب فحص المعاملة على مستكشف الشبكة، "
-        "والتأكد من المستلم والمبلغ والرمز والتأكيدات، ثم اعتماد الطلب إدارياً. "
-        "النسخة الحالية لا تملك تسجيل دخول أو نظام صلاحيات مشتركين، لذلك لا تُعد هذه البوابة قفلاً للوصول المدفوع."
+        "لا يؤدي إدخال TXID إلى تفعيل العضوية. يبقى الطلب PENDING_REVIEW حتى التحقق اليدوي من المعاملة "
+        "ثم اعتماد العضوية إدارياً. تسجيل الدخول لا يعني امتلاك اشتراك فعال."
     )
 
     try:
@@ -458,115 +460,209 @@ with subscription:
         raw_plans = dict(raw_plans)
     except Exception:
         raw_plans = {}
+    if not raw_plans:
+        raw_plans = {
+            "starter": {"name": "Starter", "price_usd": 9, "days": 365},
+            "pro": {"name": "Pro", "price_usd": 99, "days": 365},
+            "elite": {"name": "Elite", "price_usd": 999, "days": 365},
+        }
 
     plan_rows = []
     for code, item in raw_plans.items():
         try:
             item = dict(item)
             price = float(item.get("price_usd", 0))
-            days = int(item.get("days", 30))
+            days = int(item.get("days", 0))
             name = str(item.get("name", code)).strip()
             if price > 0 and days > 0 and name:
                 plan_rows.append({"code": str(code), "name": name, "price_usd": price, "days": days})
         except (TypeError, ValueError):
             continue
+    plan_rows.sort(key=lambda p: ("starter", "pro", "elite").index(p["code"]) if p["code"] in ("starter", "pro", "elite") else 99)
 
-    plan_cols = st.columns(max(1, min(3, len(plan_rows) or 3)))
-    if plan_rows:
-        for idx, plan in enumerate(plan_rows):
-            with plan_cols[idx % len(plan_cols)]:
+    plan_cols = st.columns(3)
+    for idx, title in enumerate(("Starter", "Pro", "Elite")):
+        plan = next((p for p in plan_rows if p["code"] == title.lower()), None)
+        with plan_cols[idx]:
+            if plan:
                 st.markdown(
                     f'<div class="sub-card"><div class="micro-label">TRADIN MEMBERSHIP</div>'
                     f'<h3>{plan["name"]}</h3><div class="sub-price">{plan["price_usd"]:,.2f} USD</div>'
-                    f'<div class="sub-muted">مدة الاشتراك: {plan["days"]} يوماً<br>'
-                    f'رمز الباقة: {plan["code"]}</div></div>',
+                    f'<div class="sub-muted">مدة الاشتراك: {plan["days"]} يوماً<br>رمز الباقة: {plan["code"]}</div></div>',
                     unsafe_allow_html=True,
                 )
-    else:
-        for idx, title in enumerate(("STARTER", "PRO", "ELITE")):
-            with plan_cols[idx]:
+            else:
                 st.markdown(
                     f'<div class="sub-card"><div class="micro-label">TRADIN MEMBERSHIP</div>'
-                    f'<h3>{title}</h3><div class="sub-price">قريباً</div>'
-                    f'<div class="sub-muted">يُعلن السعر والمدة بعد تحديد مستوى الخدمة وحقوق بيانات السوق.</div></div>',
+                    f'<h3>{title}</h3><div class="sub-price">غير مهيأة</div>'
+                    f'<div class="sub-muted">تحقق من إعدادات الباقة في Supabase وStreamlit Secrets.</div></div>',
                     unsafe_allow_html=True,
                 )
 
-    if not plan_rows:
-        st.info("لم تُنشر أسعار الباقات بعد. أضف الأسعار والمدة في Streamlit Secrets قبل استقبال دفعات اشتراك؛ لم أضع أسعاراً افتراضية غير معتمدة.")
     if not supabase_url or not supabase_anon_key:
-        st.info(
-            "تسجيل الطلبات الدائم غير مفعل بعد. يلزم إعداد مشروع Supabase وتشغيل ملف "
-            "SUPABASE_SUBSCRIPTIONS_SETUP.sql ثم إضافة supabase_url وsupabase_anon_key في Streamlit Secrets."
+        st.error(
+            "تسجيل الدخول والطلبات غير متاحين بعد: أنشئ مشروع Supabase وشغّل "
+            "SUPABASE_SUBSCRIPTIONS_SETUP.sql ثم أضف Project URL والمفتاح العام إلى Streamlit Secrets."
         )
-    elif plan_rows:
-        st.markdown("#### إرسال طلب اشتراك")
-        wallets_by_network = {
-            "Bitcoin Mainnet": DONATION_WALLETS[0],
-            "Ethereum ERC-20": DONATION_WALLETS[1],
-            "BNB Smart Chain BEP-20": DONATION_WALLETS[2],
-            "Solana SPL": DONATION_WALLETS[3],
-        }
-        network_labels = {
-            "Bitcoin Mainnet": "BTC · Bitcoin Mainnet",
-            "Ethereum ERC-20": "USDT · Ethereum ERC-20",
-            "BNB Smart Chain BEP-20": "USDT · BNB Smart Chain BEP-20",
-            "Solana SPL": "USDT · Solana SPL",
-        }
-        reverse_labels = {value: key for key, value in network_labels.items()}
-        with st.form("tradin-subscription-payment-form", clear_on_submit=False):
-            contact_email = st.text_input("البريد الإلكتروني للتواصل")
-            plan_choice = st.selectbox(
-                "الباقة",
-                options=[p["code"] for p in plan_rows],
-                format_func=lambda code: next(
-                    f'{p["name"]} · {p["price_usd"]:,.2f} USD / {p["days"]} يوم'
-                    for p in plan_rows if p["code"] == code
-                ),
-            )
-            network_choice = st.selectbox("أصل وشبكة الدفع", list(reverse_labels.keys()))
-            amount_received = st.number_input("المبلغ المحوّل بالأصل المختار", min_value=0.0, value=0.0, step=0.0001, format="%.8f")
-            transaction_hash = st.text_input("معرّف المعاملة TXID / Signature")
-            accepted_review = st.checkbox("أفهم أن الطلب يبقى قيد المراجعة ولا يتفعّل تلقائياً.")
-            submitted = st.form_submit_button("إرسال طلب الاشتراك للمراجعة", type="primary", use_container_width=True)
+    else:
+        if "tradin_access_token" not in st.session_state:
+            st.session_state["tradin_access_token"] = ""
+        if "tradin_auth_user" not in st.session_state:
+            st.session_state["tradin_auth_user"] = None
 
-        if submitted:
-            chosen_plan = next(p for p in plan_rows if p["code"] == plan_choice)
-            network = reverse_labels[network_choice]
-            wallet = wallets_by_network[network]
-            tx_hash = transaction_hash.strip()
-            email_value = contact_email.strip()
-            email_ok = "@" in email_value and "." in email_value.rsplit("@", 1)[-1] and " " not in email_value
-            if not email_ok:
-                st.error("أدخل بريداً إلكترونياً صحيحاً للتواصل.")
-            elif amount_received <= 0:
-                st.error("أدخل المبلغ الفعلي الذي أرسلته.")
-            elif not valid_transaction_hash(network, tx_hash):
-                st.error("صيغة معرّف المعاملة لا تطابق الشبكة المختارة.")
-            elif not accepted_review:
-                st.error("يجب الموافقة على أن الدفع يحتاج إلى مراجعة يدوية.")
+        access_token = st.session_state.get("tradin_access_token", "")
+        auth_user = None
+        if access_token:
+            ok_user, user_data, user_message = current_user(supabase_url, supabase_anon_key, access_token)
+            if ok_user and isinstance(user_data, dict) and user_data.get("id"):
+                auth_user = user_data
+                st.session_state["tradin_auth_user"] = user_data
             else:
-                payload = {
-                    "contact_email": contact_email.strip().lower(),
-                    "plan_code": chosen_plan["code"],
-                    "plan_days": chosen_plan["days"],
-                    "plan_price_usd": chosen_plan["price_usd"],
-                    "asset": wallet["asset"],
-                    "network": network,
-                    "wallet_address": wallet["address"],
-                    "amount_received": amount_received,
-                    "transaction_hash": tx_hash,
-                    "status": "PENDING_REVIEW",
-                }
-                saved, message = submit_subscription_request(supabase_url, supabase_anon_key, payload)
-                if saved:
-                    st.success(message)
-                    explorer = transaction_explorer_url(network, tx_hash)
-                    if explorer:
-                        st.markdown(f"[فتح المعاملة على المستكشف]({explorer})")
-                    st.caption("احتفظ بمعرّف المعاملة. ستظل حالة الطلب PENDING_REVIEW إلى أن تتم مراجعته إدارياً.")
-                else:
-                    st.error(message)
+                st.session_state["tradin_access_token"] = ""
+                st.session_state["tradin_auth_user"] = None
+                if user_message:
+                    st.info(user_message)
+
+        if not auth_user:
+            login_col, signup_col = st.columns(2)
+            with login_col:
+                st.markdown("#### تسجيل الدخول")
+                with st.form("tradin-login-form"):
+                    login_email = st.text_input("البريد الإلكتروني", key="tradin-login-email")
+                    login_password = st.text_input("كلمة المرور", type="password", key="tradin-login-password")
+                    login_submit = st.form_submit_button("دخول", use_container_width=True)
+                if login_submit:
+                    ok_login, session_data, login_message = signin(
+                        supabase_url, supabase_anon_key, login_email.strip().lower(), login_password
+                    )
+                    if ok_login and isinstance(session_data, dict) and session_data.get("access_token"):
+                        st.session_state["tradin_access_token"] = session_data["access_token"]
+                        st.session_state["tradin_auth_user"] = session_data.get("user") or {}
+                        st.rerun()
+                    else:
+                        st.error(login_message or "تعذر تسجيل الدخول.")
+            with signup_col:
+                st.markdown("#### إنشاء حساب")
+                with st.form("tradin-signup-form"):
+                    signup_email = st.text_input("البريد الإلكتروني", key="tradin-signup-email")
+                    signup_password = st.text_input("كلمة المرور (8 أحرف على الأقل)", type="password", key="tradin-signup-password")
+                    signup_confirm = st.text_input("تأكيد كلمة المرور", type="password", key="tradin-signup-confirm")
+                    signup_submit = st.form_submit_button("إنشاء حساب", use_container_width=True)
+                if signup_submit:
+                    if len(signup_password) < 8:
+                        st.error("كلمة المرور يجب ألا تقل عن 8 أحرف.")
+                    elif signup_password != signup_confirm:
+                        st.error("كلمتا المرور غير متطابقتين.")
+                    elif "@" not in signup_email or "." not in signup_email.rsplit("@", 1)[-1]:
+                        st.error("أدخل بريداً إلكترونياً صحيحاً.")
+                    else:
+                        ok_signup, signup_data, signup_message = signup(
+                            supabase_url, supabase_anon_key, signup_email.strip().lower(), signup_password
+                        )
+                        if ok_signup:
+                            if isinstance(signup_data, dict) and signup_data.get("access_token"):
+                                st.session_state["tradin_access_token"] = signup_data["access_token"]
+                                st.session_state["tradin_auth_user"] = signup_data.get("user") or {}
+                                st.rerun()
+                            else:
+                                st.success("تم إنشاء الحساب. افحص بريدك لتأكيد الحساب، ثم سجّل الدخول.")
+                        else:
+                            st.error(signup_message or "تعذر إنشاء الحساب.")
+            st.info("بعد تفعيل تأكيد البريد في Supabase، أكمل التأكيد قبل تسجيل الدخول.")
+        else:
+            user_id = str(auth_user["id"])
+            user_email = str(auth_user.get("email", ""))
+            user_col, logout_col = st.columns([4, 1])
+            user_col.success(f"تم تسجيل الدخول: {user_email}")
+            if logout_col.button("تسجيل الخروج", use_container_width=True):
+                st.session_state["tradin_access_token"] = ""
+                st.session_state["tradin_auth_user"] = None
+                st.rerun()
+
+            membership_ok, membership, membership_message = active_membership(
+                supabase_url, supabase_anon_key, access_token, user_id
+            )
+            if not membership_ok:
+                st.warning(membership_message)
+            elif membership:
+                st.success(
+                    f"عضويتك فعالة: {membership.get('plan_code', '').upper()} — "
+                    f"تنتهي في {membership.get('expires_at', '—')}."
+                )
+            else:
+                st.info("لا توجد عضوية فعالة على هذا الحساب حالياً. يمكنك إرسال طلب دفع للمراجعة.")
+
+            st.markdown("#### إرسال طلب اشتراك")
+            wallets_by_network = {
+                "Bitcoin Mainnet": DONATION_WALLETS[0],
+                "Ethereum ERC-20": DONATION_WALLETS[1],
+                "BNB Smart Chain BEP-20": DONATION_WALLETS[2],
+                "Solana SPL": DONATION_WALLETS[3],
+            }
+            network_labels = {
+                "Bitcoin Mainnet": "BTC · Bitcoin Mainnet",
+                "Ethereum ERC-20": "USDT · Ethereum ERC-20",
+                "BNB Smart Chain BEP-20": "USDT · BNB Smart Chain BEP-20",
+                "Solana SPL": "USDT · Solana SPL",
+            }
+            reverse_labels = {value: key for key, value in network_labels.items()}
+            if plan_rows:
+                with st.form("tradin-subscription-payment-form", clear_on_submit=False):
+                    plan_choice = st.selectbox(
+                        "الباقة",
+                        options=[p["code"] for p in plan_rows],
+                        format_func=lambda code: next(
+                            f'{p["name"]} · {p["price_usd"]:,.2f} USD / {p["days"]} يوم'
+                            for p in plan_rows if p["code"] == code
+                        ),
+                    )
+                    network_choice = st.selectbox("أصل وشبكة الدفع", list(reverse_labels.keys()))
+                    amount_received = st.number_input(
+                        "المبلغ المحوّل بالأصل المختار", min_value=0.0, value=0.0,
+                        step=0.0001, format="%.8f"
+                    )
+                    transaction_hash = st.text_input("معرّف المعاملة TXID / Signature")
+                    accepted_review = st.checkbox("أفهم أن الطلب يبقى قيد المراجعة ولا يتفعّل تلقائياً.")
+                    submitted = st.form_submit_button("إرسال طلب الاشتراك للمراجعة", type="primary", use_container_width=True)
+
+                if submitted:
+                    chosen_plan = next(p for p in plan_rows if p["code"] == plan_choice)
+                    network = reverse_labels[network_choice]
+                    wallet = wallets_by_network[network]
+                    tx_hash = transaction_hash.strip()
+                    if amount_received <= 0:
+                        st.error("أدخل المبلغ الفعلي الذي أرسلته.")
+                    elif not valid_transaction_hash(network, tx_hash):
+                        st.error("صيغة معرّف المعاملة لا تطابق الشبكة المختارة.")
+                    elif not accepted_review:
+                        st.error("يجب الموافقة على أن الدفع يحتاج إلى مراجعة يدوية.")
+                    else:
+                        payload = {
+                            "user_id": user_id,
+                            "contact_email": user_email,
+                            "plan_code": chosen_plan["code"],
+                            "plan_days": chosen_plan["days"],
+                            "plan_price_usd": chosen_plan["price_usd"],
+                            "asset": wallet["asset"],
+                            "network": network,
+                            "wallet_address": wallet["address"],
+                            "amount_received": amount_received,
+                            "transaction_hash": tx_hash,
+                            "status": "PENDING_REVIEW",
+                        }
+                        saved, message = submit_subscription_request(
+                            supabase_url, access_token, payload
+                        )
+                        if saved:
+                            st.success(message)
+                            explorer = transaction_explorer_url(network, tx_hash)
+                            if explorer:
+                                st.markdown(f"[فتح المعاملة على المستكشف]({explorer})")
+                            st.caption("احتفظ بمعرّف المعاملة. ستظل حالة الطلب PENDING_REVIEW حتى التحقق والاعتماد الإداري.")
+                        else:
+                            st.error(message)
+            else:
+                st.error("لا توجد باقات صالحة. راجع أسعار الباقات ومدتها في Streamlit Secrets وجدول subscription_plans.")
 
     st.markdown("#### عناوين استقبال الاشتراك")
     for wallet in DONATION_WALLETS:
@@ -577,7 +673,7 @@ with subscription:
             st.caption(wallet["notice"])
             if wallet["reference_url"]:
                 st.markdown(f"[{wallet['reference_label']}]({wallet['reference_url']})")
-    st.caption("تُستخدم المحافظ نفسها التي زوّدتني بها. يجب إرسال BTC عبر Bitcoin Mainnet، وUSDT عبر شبكة التوكن المطابقة فقط. لا تُرسل SOL أو BTC إلى عنوان USDT.")
+    st.caption("تُستخدم المحافظ نفسها التي زوّدتني بها. أرسل BTC عبر Bitcoin Mainnet وUSDT عبر شبكة التوكن المطابقة فقط.")
     st.caption("لا تُخزّن هذه الواجهة مفاتيح خاصة أو عبارات استرداد، ولا تعتبر صحة شكل TXID دليلاً على وصول المال.")
 
 with about:
