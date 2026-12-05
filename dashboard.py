@@ -188,7 +188,7 @@ if not db_path.is_absolute():
 
 st.markdown(
     """
-    <section class="hero-3d" aria-label="Tradin Market Intel dashboard">
+    <section class="hero-3d" aria-label="Tradin Finance dashboard">
       <div class="hero-copy">
         <div class="hero-kicker">TRADIN FINANCE · v2.4</div>
         <h1>Tradin | المالية</h1>
